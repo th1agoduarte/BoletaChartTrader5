@@ -20,13 +20,13 @@ Boleta de negociação com *chart trading* para **MetaTrader 5**, escrita em MQL
 | Estrat. | Lista de estratégias (`<Nenhuma>` = sem stop/alvo). O **+** abre o editor (Nome, Stop, Alvo, Salvar, Excluir). |
 | Preço | Acompanha o mercado até você mexer no campo. As setinhas andam 1 tick. |
 | Qtd / 1 2 3 | Começa no lote mínimo. Os botões 1/2/3 valem 1×, 2× e 3× o lote mínimo (configurável). |
-| Total / Margem | Valor financeiro da ordem (preço × qtd × valor do ponto) e margem exigida. |
+| Total / Margem / Spread | Valor financeiro da ordem (preço × qtd × valor do ponto), margem exigida e custo do spread para essa quantidade. |
 | C/V Limite | Ordem limite no preço da boleta. |
 | C/V Mercado | Ordem a mercado. |
 | Cancel Ord. / Inverter | Cancela as ordens pendentes do ativo / vira a posição. |
 | Zerar | Fecha a posição do ativo. |
 | Cancelar ordens + Zerar | Faz as duas coisas. |
-| Resultado ($ / %) | Qtd, Res. Aberto, Res. do Dia, Médio, Total, Cobertura e a margem da conta (usada, livre, nível). O % é sobre o saldo. |
+| Resultado ($ / %) | Qtd, Res. Aberto, Res. do Dia, Médio, Total (bruto, só preço), **Custos** (comissão + taxas + swap do dia, com o detalhe ao passar o mouse), **Líquido** (Total + Custos), Cobertura e a margem da conta (usada, livre, nível). O % é sobre o saldo. |
 
 ## Ponto de Cobertura
 
@@ -39,6 +39,10 @@ P = (Σ sinal·lotes·preço_entrada − Realizado_dia / valor_ponto) / Σ sinal
 ```
 
 O sinal é +1 para comprado e −1 para vendido. O valor do ponto vem do próprio ativo, já na moeda da conta.
+
+Por padrão, a Cobertura não considera os custos. Com o parâmetro *incluir custos na Cobertura* ligado, `Realizado_dia` passa a incluir comissão, taxas e swap: a linha marca o empate **líquido**, e o rótulo mostra o resultado líquido.
+
+> Os custos são os que a corretora lança no MT5 (comissão, taxa e swap de cada negócio). Se a corretora não lança corretagem ou emolumentos no MT5, eles não aparecem.
 
 Exemplo no WIN (R$ 0,20 por ponto por contrato): você vende 2 a 120.000 e recompra 1 a 119.800, realizando R$ 40. Fica vendido em 1 a 120.000, e a Cobertura fica em **120.200**.
 
@@ -87,7 +91,7 @@ As mudanças são salvas na hora em `MQL5/Files/BoletaConfig.txt`. O botão **Pa
 | Estratégias | Unidade do stop/alvo | Points do MT5 |
 | | Stop/Alvo da estratégia "Padrão" (criada na 1ª vez) | 150 / 300 |
 | Chart trading | Shift/Ctrl + clique ligado | sim |
-| Ponto de Cobertura | Mostrar linha / incluir corretagem e taxas | sim / não |
+| Ponto de Cobertura | Mostrar linha / incluir custos (comissão, taxas, swap) na Cobertura | sim / não |
 | | Cor e estilo padrão da linha | dourado / tracejada |
 | Painel | Posição X/Y do painel (px) | 10 / 30 |
 

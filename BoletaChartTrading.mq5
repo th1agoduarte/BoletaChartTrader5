@@ -8,7 +8,7 @@
 //|  - Resultado, margem e Ponto de Cobertura do dia                 |
 //+------------------------------------------------------------------+
 #property copyright   "Uso pessoal"
-#property version     "2.20"
+#property version     "2.30"
 #property description "Boleta com chart trading: Shift+clique compra, Ctrl+clique vende."
 #property description "Estratégias de stop/alvo, resultado, margem e Ponto de Cobertura do dia."
 
@@ -42,7 +42,7 @@ input bool            InpAtalhosAtivos  = true;       // Shift/Ctrl + clique lig
 
 input group "Ponto de Cobertura"
 input bool            InpMostrarPC      = true;       // Mostrar linha no gráfico
-input bool            InpIncluirTaxas   = false;      // Incluir corretagem/taxas no resultado
+input bool            InpIncluirTaxas   = false;      // Incluir custos (comissão, taxas, swap) na Cobertura
 input color           InpCorPC          = clrGold;    // Cor padrão da linha (ajuste fino na tela ⚙)
 input ENUM_LINE_STYLE InpEstiloPC       = STYLE_DASH; // Estilo padrão da linha
 
@@ -116,7 +116,10 @@ bool     g_esqAnterior = false, g_previewVisivel = false;
 long     g_mouseMoveAnterior = 0;
 int      g_ph = 0, g_yEst = 0, g_listaH = 0, g_edH = 0;
 bool     g_listaAberta = false, g_editorAberto = false;
-double   g_realizado = 0;
+double   g_realizado = 0;      // resultado bruto realizado hoje (só preço)
+double   g_custoCom   = 0;      // comissões de hoje no ativo
+double   g_custoTaxa  = 0;      // taxas (fee) de hoje no ativo
+double   g_custoSwap  = 0;      // swap realizado hoje no ativo
 bool     g_recalcular = true;
 datetime g_dia = 0;
 //--- estratégias
@@ -499,6 +502,10 @@ void CriaPainel()
    Edt("margem", cx + LBLW, yy, cw - 30, 22, "", ALIGN_RIGHT, true);
    Txt("mmargem", dir, yy + 5, SimboloMoeda(), CFraco, 8, ANCHOR_RIGHT_UPPER);
    Dica("margem", "Margem exigida para esta quantidade");
+   yy += 26;
+   Txt("lspread", cx, yy + 4, "Spread", CTexto);
+   Edt("spread", cx + LBLW, yy, cw - 30, 22, "", ALIGN_RIGHT, true);
+   Txt("mspread", dir, yy + 5, SimboloMoeda(), CFraco, 8, ANCHOR_RIGHT_UPPER);
    yy += 26 + 4;
 
    //--- botões de ordem
@@ -522,9 +529,9 @@ void CriaPainel()
    Btn("modo_p", cx + IW - 22, yy, 22, 20, "%", CCampo, CTexto, 9);
    yy += 24 + 2;
 
-   string rot[] = {"Qtd", "Res. Aberto", "Res. do Dia", "Médio", "Total", "Cobertura",
+   string rot[] = {"Qtd", "Res. Aberto", "Res. do Dia", "Médio", "Total", "Custos", "Líquido", "Cobertura",
                    "Margem usada", "Margem livre", "Nível margem"};
-   string ids[] = {"rq", "rab", "rdia", "rmed", "rtot", "rpc", "rmu", "rml", "rnm"};
+   string ids[] = {"rq", "rab", "rdia", "rmed", "rtot", "rcus", "rliq", "rpc", "rmu", "rml", "rnm"};
    for(int i = 0; i < ArraySize(ids); i++)
      {
       if(ids[i] == "rmu")
@@ -1093,6 +1100,7 @@ datetime InicioDoDia()
 //--- resultado realizado hoje no ativo (saídas), opcionalmente com taxas
 double RealizadoDia()
   {
+   g_custoCom = 0; g_custoTaxa = 0; g_custoSwap = 0;
    if(!HistorySelect(InicioDoDia(), TimeCurrent() + 86400)) return 0;
    double r = 0;
    int n = HistoryDealsTotal();
@@ -1104,17 +1112,20 @@ double RealizadoDia()
       if(tipo != DEAL_TYPE_BUY && tipo != DEAL_TYPE_SELL) continue;
       long entry = HistoryDealGetInteger(tk, DEAL_ENTRY);
       if(entry == DEAL_ENTRY_OUT || entry == DEAL_ENTRY_INOUT || entry == DEAL_ENTRY_OUT_BY)
-         r += HistoryDealGetDouble(tk, DEAL_PROFIT) + HistoryDealGetDouble(tk, DEAL_SWAP);
-      if(InpIncluirTaxas)
-         r += HistoryDealGetDouble(tk, DEAL_COMMISSION) + HistoryDealGetDouble(tk, DEAL_FEE);
+         r += HistoryDealGetDouble(tk, DEAL_PROFIT);
+      //--- custos de todos os negócios do dia (entrada e saída)
+      g_custoCom  += HistoryDealGetDouble(tk, DEAL_COMMISSION);
+      g_custoTaxa += HistoryDealGetDouble(tk, DEAL_FEE);
+      g_custoSwap += HistoryDealGetDouble(tk, DEAL_SWAP);
      }
    return r;
   }
 
-//--- S = lotes líquidos com sinal (+comprado / -vendido), E = soma(sinal*lotes*preço), U = aberto
-void SomaPosicoes(double &S, double &E, double &U)
+//--- S = lotes líquidos com sinal (+comprado / -vendido), E = soma(sinal*lotes*preço),
+//--- U = aberto bruto (só preço), W = swap das posições abertas
+void SomaPosicoes(double &S, double &E, double &U, double &W)
   {
-   S = 0; E = 0; U = 0;
+   S = 0; E = 0; U = 0; W = 0;
    for(int i = PositionsTotal() - 1; i >= 0; i--)
      {
       ulong tk = PositionGetTicket(i);
@@ -1124,14 +1135,15 @@ void SomaPosicoes(double &S, double &E, double &U)
       int    d = (PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY) ? 1 : -1;
       S += d * v;
       E += d * v * p;
-      U += PositionGetDouble(POSITION_PROFIT) + PositionGetDouble(POSITION_SWAP);
+      U += PositionGetDouble(POSITION_PROFIT);
+      W += PositionGetDouble(POSITION_SWAP);
      }
   }
 
 double PosicaoLiquida()
   {
-   double S, E, U;
-   SomaPosicoes(S, E, U);
+   double S, E, U, W;
+   SomaPosicoes(S, E, U, W);
    return S;
   }
 
@@ -1231,11 +1243,21 @@ void AtualizaInfo()
       SetTxt("margem", FormataBR(marg, 2));
    else
       SetTxt("margem", "-");
+   double ask = SymbolInfoDouble(_Symbol, SYMBOL_ASK), bid = SymbolInfoDouble(_Symbol, SYMBOL_BID);
+   if(k > 0 && ask > 0 && bid > 0 && ask >= bid)
+     {
+      SetTxt("spread", FormataBR((ask - bid) * k * g_qtd, 2));
+      Dica("spread", "Custo do spread para esta quantidade: " + FormataBR((ask - bid) / _Point, 0) + " points");
+     }
+   else
+      SetTxt("spread", "-");
 
    //--- posição e resultado
-   double S, E, U;
-   SomaPosicoes(S, E, U);
-   double total = g_realizado + U;
+   double S, E, U, W;
+   SomaPosicoes(S, E, U, W);
+   double total  = g_realizado + U;                              // bruto (só preço)
+   double custos = g_custoCom + g_custoTaxa + g_custoSwap + W;   // normalmente negativo
+   double liquido = total + custos;
    bool temPosicao = MathAbs(S) > 1e-9;
 
    SetTxt("vrq",   temPosicao ? FormataBR(S, VolDigits()) : "-", temPosicao ? (S > 0 ? CCompra : CVenda) : CTexto);
@@ -1243,13 +1265,20 @@ void AtualizaInfo()
    SetTxt("vrdia", ValorRes(g_realizado), CorSinal(g_realizado));
    SetTxt("vrmed", temPosicao ? FormataBR(E / S, _Digits) : "-", CTexto);
    SetTxt("vrtot", ValorRes(total),       CorSinal(total));
+   SetTxt("vrcus", ValorRes(custos),      CorSinal(custos));
+   SetTxt("vrliq", ValorRes(liquido),     CorSinal(liquido));
+   string dc = "Comissão " + Dinheiro(g_custoCom) + "\nTaxas " + Dinheiro(g_custoTaxa) +
+               "\nSwap " + Dinheiro(g_custoSwap + W) + "\n(hoje, neste ativo, como a corretora lança)";
+   Dica("vrcus", dc); Dica("lrcus", dc);
 
    //--- Ponto de Cobertura: R + sum(d*v*(P - e))*k = 0  =>  P = (E - R/k) / S
    if(temPosicao && k > 0)
      {
-      double pc = (E - g_realizado / k) / S;
+      //--- com a opção ligada, a Cobertura também paga os custos do dia
+      double R  = g_realizado + (InpIncluirTaxas ? custos : 0);
+      double pc = (E - R / k) / S;
       SetTxt("vrpc", FormataBR(pc, _Digits), g_cfgCor[CFG_PC]);
-      if(InpMostrarPC) LinhaPC(pc, S, total); else RemoveLinhaPC();
+      if(InpMostrarPC) LinhaPC(pc, S, InpIncluirTaxas ? liquido : total); else RemoveLinhaPC();
      }
    else
      {
