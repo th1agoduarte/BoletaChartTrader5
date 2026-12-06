@@ -1,32 +1,67 @@
 # BoletaChartTrader5
 
-Boleta de negociação com *chart trading* para **MetaTrader 5**, escrita em MQL5 (Expert Advisor).
+Boleta de negociação com *chart trading* para **MetaTrader 5**, escrita em MQL5 (Expert Advisor). Versão atual: **2.40**.
 
 - **Shift + clique** no gráfico compra e **Ctrl + clique** vende. A ordem vira limite ou stop conforme o lado do preço.
-- Ao segurar Shift ou Ctrl, aparece uma prévia com as linhas de **entrada, stop e alvo** da estratégia e o **valor em dinheiro** de cada uma, calculado pela quantidade.
+- Ao segurar Shift ou Ctrl, aparece uma **prévia** com as linhas de entrada, stop e alvo da estratégia e o **valor em dinheiro** de cada uma, calculado pela quantidade.
+- A ordem pendente já sai com **stop e alvo**. As linhas ficam no gráfico e podem ser **arrastadas** para mudar.
+- Cada linha de stop e alvo, de ordem pendente ou de posição aberta, mostra o **preço e o valor em dinheiro**.
 - **Ponto de Cobertura**: linha no preço em que o resultado do dia no ativo volta a zero, com o lucro ou prejuízo do dia e a distância até ela.
-- **Estratégias** de stop e alvo automáticos, salvas em arquivo.
-- **Painel** com conta, status do servidor e do mercado, total financeiro, margem da ordem, resultado e margem da conta.
-- **Tela ⚙** para escolher tamanho da fonte, cores, espessuras e estilos das linhas e dos botões.
+- **Custos** do dia (comissão, taxas e swap), resultado **líquido** e custo do **spread** antes de enviar a ordem.
+- **Estratégias** de stop e alvo, salvas em arquivo.
+- **Painel** com conta, status do servidor e do mercado, total financeiro, margem da ordem, resultado e margem da conta. Pode ser minimizado.
+- **Tela ⚙** para tamanho de fonte, cores, espessuras e estilos.
 - Funciona em conta **netting** (B3) e **hedge** (forex/CFD).
 
 ## Painel
 
 | Parte | O que faz |
 |---|---|
-| Topo | Data e hora do servidor, ⚙ (cores, fontes e espessuras) e – / + (minimizar e restaurar). Fica **vermelho** com "ALGO TRADING DESLIGADO" quando o MT5 não permite que o EA opere. |
-| Servidor / Mercado | ● Conectado · ping em ms. ● Mercado aberto ou fechado, conforme a sessão de negociação do ativo. |
-| Conta + cadeado | Conta conectada (Demo/Real, número, Hedge/Netting). O cadeado **trava** o envio de qualquer ordem. |
+| Topo | Data e hora do servidor, **⚙** (cores, fontes e espessuras) e **– / +** (minimizar e restaurar). Fica **vermelho** com "ALGO TRADING DESLIGADO" quando o MT5 não permite que o EA opere. |
+| Servidor | ● Conectado · ping em ms, ou ● Desconectado. Passando o mouse, aparece o nome do servidor. |
+| Mercado | ● Mercado aberto ou fechado, conforme a sessão de negociação do ativo. |
+| Conta + cadeado | Conta conectada (Demo/Real, número, Hedge/Netting). O **cadeado** trava o envio de qualquer ordem: verde e aberto, liberado; vermelho e fechado, travado. |
 | Estrat. | Lista de estratégias (`<Nenhuma>` = sem stop/alvo). O **+** abre o editor (Nome, Stop, Alvo, Salvar, Excluir). |
 | Preço | Acompanha o mercado até você mexer no campo. As setinhas andam 1 tick. |
-| Qtd / 1 2 3 | Começa no lote mínimo. Os botões 1/2/3 valem 1×, 2× e 3× o lote mínimo (configurável). |
-| Total / Margem / Spread | Valor financeiro da ordem (preço × qtd × valor do ponto), margem exigida e custo do spread para essa quantidade. |
-| C/V Limite | Ordem limite no preço da boleta. |
-| C/V Mercado | Ordem a mercado. |
+| Qtd / 1 2 3 | Começa no lote mínimo. As setinhas andam um passo de lote. Os botões 1/2/3 valem 1×, 2× e 3× o lote mínimo (configurável). |
+| Total | Valor financeiro da ordem: preço × qtd × valor do ponto. |
+| Margem | Margem exigida para essa quantidade. |
+| Spread | Custo do spread para essa quantidade a mercado. Passando o mouse, aparece em points. |
+| C/V Limite | Ordem limite no preço da boleta, já com o stop e o alvo da estratégia. |
+| C/V Mercado | Ordem a mercado. O stop e o alvo da estratégia entram logo após a execução. |
 | Cancel Ord. / Inverter | Cancela as ordens pendentes do ativo / vira a posição. |
-| Zerar | Fecha a posição do ativo. |
+| Zerar | Fecha a posição do ativo. Não cancela ordens. |
 | Cancelar ordens + Zerar | Faz as duas coisas. |
-| Resultado ($ / %) | Qtd, Res. Aberto, Res. do Dia, Médio, Total (bruto, só preço), **Custos** (comissão + taxas + swap do dia, com o detalhe ao passar o mouse), **Líquido** (Total + Custos), Cobertura e a margem da conta (usada, livre, nível). O % é sobre o saldo. |
+| Resultado ($ / %) | Linhas descritas abaixo. O % é sobre o saldo da conta. |
+
+### Resultado
+
+| Linha | O que mostra |
+|---|---|
+| Qtd | Posição líquida (negativa = vendido). |
+| Res. Aberto | Resultado da posição aberta, só pela variação de preço. |
+| Res. do Dia | Resultado já realizado hoje no ativo, só pela variação de preço. |
+| Médio | Preço médio da posição. |
+| Total | Res. Aberto + Res. do Dia (bruto). |
+| Custos | Comissão + taxas + swap de hoje no ativo. Passando o mouse, aparece o detalhe. |
+| Líquido | Total + Custos. |
+| Cobertura | Preço do Ponto de Cobertura. |
+| Margem usada / livre / nível | Margem da conta. |
+
+## Chart trading (Shift / Ctrl)
+
+1. Escolha a estratégia e a quantidade no painel.
+2. Segure **Shift** (compra) ou **Ctrl** (venda) e mova o mouse sobre o gráfico. A prévia mostra:
+   - **entrada**, por exemplo `COMPRA LIMITE 0,01 @ 46515.00`;
+   - **stop**, por exemplo `STOP 46365.00   US$ -1,50`;
+   - **alvo**, por exemplo `ALVO 46815.00   +US$ 3,00`.
+3. **Clique** para enviar.
+   - **Compra:** abaixo do preço vira limite; acima vira stop.
+   - **Venda:** acima do preço vira limite; abaixo vira stop.
+4. A ordem fica pendurada com as linhas de **stop e alvo**, cada uma com o valor em dinheiro. **Arraste as linhas** para mudar os níveis. O valor se atualiza depois de soltar.
+5. Quando a ordem executa, a posição **herda o stop e o alvo**, inclusive o que você arrastou. As linhas continuam mostrando os valores.
+
+O Shift/Ctrl + clique não funciona sobre o painel, com o cadeado fechado, ou com o parâmetro *Shift/Ctrl + clique ligado* desativado.
 
 ## Ponto de Cobertura
 
@@ -40,41 +75,56 @@ P = (Σ sinal·lotes·preço_entrada − Realizado_dia / valor_ponto) / Σ sinal
 
 O sinal é +1 para comprado e −1 para vendido. O valor do ponto vem do próprio ativo, já na moeda da conta.
 
-Por padrão, a Cobertura não considera os custos. Com o parâmetro *incluir custos na Cobertura* ligado, `Realizado_dia` passa a incluir comissão, taxas e swap: a linha marca o empate **líquido**, e o rótulo mostra o resultado líquido.
+Exemplo no WIN (R$ 0,20 por ponto por contrato): você vende 2 a 120.000 e recompra 1 a 119.800, realizando R$ 40. Fica vendido em 1 a 120.000, e a Cobertura fica em **120.200**.
+
+No gráfico, a linha mostra o preço acima dela. Abaixo, mostra o resultado do dia e a distância do preço atual até a cobertura, por exemplo `Dia +US$ 1,31   (140 points)`.
+
+- **No lucro**, a distância é a folga: quanto o mercado pode voltar antes de zerar o dia.
+- **No prejuízo**, é quanto o preço precisa andar a seu favor para você empatar.
+
+Por padrão, a Cobertura **não** considera os custos. Com o parâmetro *incluir custos na Cobertura* ligado, ela passa a marcar o empate **líquido**, já pagando comissão, taxas e swap, e o rótulo mostra o resultado líquido.
 
 > Os custos são os que a corretora lança no MT5 (comissão, taxa e swap de cada negócio). Se a corretora não lança corretagem ou emolumentos no MT5, eles não aparecem.
 
-Exemplo no WIN (R$ 0,20 por ponto por contrato): você vende 2 a 120.000 e recompra 1 a 119.800, realizando R$ 40. Fica vendido em 1 a 120.000, e a Cobertura fica em **120.200**.
-
 ## Estratégias
 
-Cada estratégia tem **Stop** e **Alvo**. A unidade é definida no parâmetro *Unidade do stop/alvo*:
+Cada estratégia tem **Stop** e **Alvo** (0 = sem). A unidade é definida no parâmetro *Unidade do stop/alvo*:
 
 - *Pontos de preço*: use para WIN e WDO;
 - *Ticks*;
-- *Points* do MT5: use no forex.
+- *Points* do MT5: use no forex. É o padrão.
 
-Com uma estratégia selecionada, o stop e o alvo entram sozinhos:
+Como o stop e o alvo são aplicados:
 
-- **netting:** ao abrir, aumentar ou virar a posição, calculados sobre o preço médio;
-- **hedge:** uma vez em cada posição nova que ainda não tenha stop e alvo.
+- **Ordem pendente** (Shift/Ctrl + clique ou C/V Limite): sai com o stop e o alvo calculados sobre o preço da ordem.
+- **Ordem a mercado:** o stop e o alvo entram logo após a execução, calculados sobre o preço executado.
+- **Netting:** ao **aumentar** a posição, eles são recalculados sobre o novo preço médio. Ao **abrir** uma posição que já veio com stop e alvo da ordem, os níveis são mantidos, inclusive se você os arrastou.
+- **Hedge:** uma vez em cada posição nova que ainda não tenha stop e alvo.
 
-Elas ficam salvas em `MQL5/Files/BoletaEstrategias.txt`.
+As estratégias ficam salvas em `MQL5/Files/BoletaEstrategias.txt`. Na primeira vez, é criada a estratégia "Padrão" (150/300).
 
 ## Cores, fontes e espessuras (⚙)
 
 **Fontes:**
 
 - **Fonte do painel** (7 a 16, padrão 9): aumenta ou diminui a boleta inteira. Botões, campos e espaçamentos crescem junto.
-- **Fonte do gráfico** (6 a 16, padrão 8): tamanho dos textos no gráfico (Cobertura e prévia de entrada, stop e alvo).
+- **Fonte do gráfico** (6 a 16, padrão 8): tamanho dos textos no gráfico (Cobertura, prévia e valores de stop e alvo).
 
-**Linhas e botões.** Itens configuráveis: Cobertura, prévia de entrada de compra e de venda, prévia de stop, prévia de alvo, botões de compra e de venda, e as linhas de stop/alvo desenhadas pelo próprio MT5.
+**Linhas e botões.** Itens configuráveis:
 
-- Clique na **cor** para abrir a paleta.
+- Cobertura;
+- prévia de entrada de compra e de venda;
+- stop e alvo: cor das linhas da prévia e dos valores mostrados nas linhas;
+- botões de compra e de venda;
+- linhas de stop/alvo desenhadas pelo próprio MT5.
+
+Como mudar:
+
+- Clique na **cor** para abrir uma paleta de 20 cores.
 - Use **– / +** para a espessura (1 a 5).
 - Clique no **estilo** para alternar entre sólida, tracejada, pontilhada e as demais.
 
-As mudanças são salvas na hora em `MQL5/Files/BoletaConfig.txt`. O botão **Padrão** restaura os valores originais.
+As mudanças são salvas na hora em `MQL5/Files/BoletaConfig.txt`. O botão **Padrão** restaura tudo.
 
 > O MT5 só desenha espessura maior que 1 em linha **sólida**.
 
@@ -91,16 +141,29 @@ As mudanças são salvas na hora em `MQL5/Files/BoletaConfig.txt`. O botão **Pa
 | Estratégias | Unidade do stop/alvo | Points do MT5 |
 | | Stop/Alvo da estratégia "Padrão" (criada na 1ª vez) | 150 / 300 |
 | Chart trading | Shift/Ctrl + clique ligado | sim |
-| Ponto de Cobertura | Mostrar linha / incluir custos (comissão, taxas, swap) na Cobertura | sim / não |
-| | Cor e estilo padrão da linha | dourado / tracejada |
+| Ponto de Cobertura | Mostrar linha | sim |
+| | Incluir custos (comissão, taxas, swap) na Cobertura | não |
+| | Cor e estilo padrão da linha (depois, ajuste na tela ⚙) | dourado / tracejada |
 | Painel | Posição X/Y do painel (px) | 10 / 30 |
+
+## Arquivos salvos pela boleta
+
+Ficam em `MQL5/Files/`, dentro da pasta de dados do MT5:
+
+| Arquivo | Conteúdo |
+|---|---|
+| `BoletaEstrategias.txt` | Estratégias e a que está selecionada. |
+| `BoletaConfig.txt` | Cores, espessuras, estilos e tamanhos de fonte. |
+
+O estado minimizado é guardado por gráfico, em uma variável global do terminal.
 
 ## Instalação (usuário final)
 
 1. No MT5, abra **Arquivo → Abrir pasta de dados** (*File → Open Data Folder*).
 2. Copie `BoletaChartTrading-vX.Y.ex5` para `MQL5/Experts/`.
-3. No **Navegador**, clique com o botão direito em *Expert Advisors* e depois em **Atualizar**. Arraste a boleta para o gráfico.
-4. Na aba **Comum**, marque **Permitir Algo Trading**. Ligue o botão **Algo Trading** na barra de ferramentas (Ctrl+E): o ícone tem que ficar verde.
+3. No **Navegador** (Ctrl+N), clique com o botão direito em *Expert Advisors* e depois em **Atualizar**. Arraste a boleta para o gráfico.
+4. Na aba **Comum** (*Common*), marque **Permitir Algo Trading** (*Allow Algo Trading*).
+5. Ligue o botão **Algo Trading** na barra de ferramentas (Ctrl+E). O ícone tem que ficar **verde**. Se ele desligar sozinho, marque *Allow algorithmic trading* em **Tools → Options → Expert Advisors**.
 
 Teste primeiro em **conta demo**.
 
@@ -133,7 +196,7 @@ Variáveis opcionais:
 - `WINEPREFIX`;
 - `WINE`: binário do wine.
 
-O script usa o mesmo Wine do MT5 que estiver aberto, porque versões diferentes do Wine não conseguem conversar entre si.
+O script usa o mesmo Wine do MT5 que estiver aberto, porque versões diferentes do Wine não conseguem conversar entre si (erro *wineserver version mismatch*).
 
 ### Distribuir
 
@@ -142,7 +205,7 @@ O script usa o mesmo Wine do MT5 que estiver aberto, porque versões diferentes 
 3. Distribua **somente o `.ex5`** que fica em `dist/`. Ele roda em qualquer MT5 sem expor o código-fonte, e funciona em contas e corretoras diferentes.
 4. Opcional: publique como *Release* no GitHub, anexando o `.ex5`:
    ```bash
-   gh release create v2.10 dist/BoletaChartTrading-v2.10.ex5 --title "v2.10" --notes "..."
+   gh release create v2.40 dist/BoletaChartTrading-v2.40.ex5 --title "v2.40" --notes "..."
    ```
 
 O `.ex5` não vai para o git (está no `.gitignore`). Gere de novo a cada versão.
@@ -152,3 +215,4 @@ O `.ex5` não vai para o git (está no `.gitignore`). Gere de novo a cada versã
 - O MT5 só fica conectado a **uma conta por vez**, e um EA não consegue trocar de conta. Para trocar, use **Arquivo → Conectar à conta**.
 - As linhas de posição e ordens que o próprio MT5 desenha ficam sempre por cima dos objetos, inclusive do painel.
 - No forex, uma ordem limite do lado errado do preço é recusada. A boleta avisa para usar C/V Mercado. Na B3, a ordem limite é enviada normalmente.
+- Os custos dependem do que a corretora lança no MT5.

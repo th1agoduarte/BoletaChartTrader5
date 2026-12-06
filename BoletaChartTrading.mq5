@@ -8,7 +8,7 @@
 //|  - Resultado, margem e Ponto de Cobertura do dia                 |
 //+------------------------------------------------------------------+
 #property copyright   "Uso pessoal"
-#property version     "2.30"
+#property version     "2.40"
 #property description "Boleta com chart trading: Shift+clique compra, Ctrl+clique vende."
 #property description "Estratégias de stop/alvo, resultado, margem e Ponto de Cobertura do dia."
 
@@ -1286,6 +1286,8 @@ void AtualizaInfo()
       RemoveLinhaPC();
      }
 
+   RotulosNiveis();
+
    //--- margem da conta
    double mu = AccountInfoDouble(ACCOUNT_MARGIN);
    double nivel = AccountInfoDouble(ACCOUNT_MARGIN_LEVEL);
@@ -1376,8 +1378,11 @@ void EnviaPendente(ENUM_ORDER_TYPE tipo, double preco)
       envio  = (tipo == ORDER_TYPE_BUY_STOP) ? ORDER_TYPE_BUY_STOP_LIMIT : ORDER_TYPE_SELL_STOP_LIMIT;
       limite = NormalizaPreco(preco + dir * InpStopLimitTicks * TickSize());
      }
+   //--- a ordem já vai com o stop/alvo da estratégia: o MT5 desenha as linhas e deixa arrastar
+   double sl, tp;
+   NiveisEstrategia(dir, (limite > 0) ? limite : preco, sl, tp);
    ConfiguraFilling(true);
-   trade.OrderOpen(_Symbol, envio, g_qtd, limite, preco, 0, 0, TipoValidade(), 0, "Boleta");
+   trade.OrderOpen(_Symbol, envio, g_qtd, limite, preco, sl, tp, TipoValidade(), 0, "Boleta");
    Resultado(NomeTipo(envio) + " " + FormataBR(g_qtd, VolDigits()) + " @ " + DoubleToString(preco, _Digits));
   }
 
@@ -1455,16 +1460,33 @@ void MarcaProcessado(ulong tk)
    g_processados[n] = tk;
   }
 
+//--- stop/alvo da estratégia selecionada a partir de um preço base (d = +1 compra, -1 venda)
+bool NiveisEstrategia(int d, double base, double &sl, double &tp)
+  {
+   sl = 0; tp = 0;
+   if(g_eSel < 0) return false;
+   double ds = Distancia(g_eStop[g_eSel]), da = Distancia(g_eAlvo[g_eSel]);
+   if(ds > 0) sl = NormalizaPreco(base - d * ds);
+   if(da > 0) tp = NormalizaPreco(base + d * da);
+   return (sl > 0 || tp > 0);
+  }
+
 void AplicaOCO(ulong tk, long tipo, double base)
   {
-   if(g_eSel < 0) return;
-   double ds = Distancia(g_eStop[g_eSel]), da = Distancia(g_eAlvo[g_eSel]);
-   if(ds <= 0 && da <= 0) return;
-   int d = (tipo == POSITION_TYPE_BUY) ? 1 : -1;
-   double sl = (ds > 0) ? NormalizaPreco(base - d * ds) : 0;
-   double tp = (da > 0) ? NormalizaPreco(base + d * da) : 0;
+   double sl, tp;
+   if(!NiveisEstrategia((tipo == POSITION_TYPE_BUY) ? 1 : -1, base, sl, tp)) return;
    trade.PositionModify(tk, sl, tp);
    Resultado("Stop/alvo (" + g_eNome[g_eSel] + ")");
+  }
+
+//--- posição já tem algum stop/alvo e eles estão do lado certo do preço de entrada
+bool NiveisValidos(long tipo, double base, double sl, double tp)
+  {
+   if(sl == 0 && tp == 0) return false;
+   int d = (tipo == POSITION_TYPE_BUY) ? 1 : -1;
+   if(sl > 0 && d * (base - sl) <= 0) return false;
+   if(tp > 0 && d * (tp - base) <= 0) return false;
+   return true;
   }
 
 //--- registra a posição atual sem mexer nela (ao carregar o EA)
@@ -1498,9 +1520,17 @@ void AjustaOCO()
       double base = PositionGetDouble(POSITION_PRICE_OPEN);
       if(!hedge)
         {
-         bool mudou = (tk != g_ocoTicket || tipo != g_ocoTipo || vol > g_ocoVol + 1e-9);
+         bool nova     = (tk != g_ocoTicket || tipo != g_ocoTipo);
+         bool aumentou = !nova && vol > g_ocoVol + 1e-9;
          g_ocoTicket = tk; g_ocoTipo = tipo; g_ocoVol = vol;
-         if(mudou) AplicaOCO(tk, tipo, base);
+         if(nova)
+           {
+            //--- respeita stop/alvo que vieram da ordem pendente (inclusive se você arrastou)
+            if(!NiveisValidos(tipo, base, PositionGetDouble(POSITION_SL), PositionGetDouble(POSITION_TP)))
+               AplicaOCO(tk, tipo, base);
+           }
+         else if(aumentou)
+            AplicaOCO(tk, tipo, base);   // aumentou a mão: recalcula sobre o novo preço médio
         }
       else
         {
@@ -1511,6 +1541,58 @@ void AjustaOCO()
         }
      }
    if(!hedge && !achou) { g_ocoTicket = 0; g_ocoTipo = -1; g_ocoVol = 0; }
+  }
+
+//+------------------------------------------------------------------+
+//| Valores em dinheiro nas linhas de stop/alvo (ordens e posições)  |
+//+------------------------------------------------------------------+
+void RotuloNivel(string id, datetime t, double preco, string nome, double valor, int item)
+  {
+   string n = PFX + id;
+   ObjectCreate(0, n, OBJ_TEXT, 0, t, preco);
+   ObjectSetInteger(0, n, OBJPROP_ANCHOR, ANCHOR_RIGHT_LOWER);
+   ObjectSetInteger(0, n, OBJPROP_COLOR, g_cfgCor[item]);
+   ObjectSetInteger(0, n, OBJPROP_FONTSIZE, g_fonteGrafico);
+   ObjectSetString(0, n, OBJPROP_FONT, FONTEB);
+   ObjectSetInteger(0, n, OBJPROP_SELECTABLE, false);
+   ObjectSetInteger(0, n, OBJPROP_HIDDEN, true);
+   ObjectSetString(0, n, OBJPROP_TEXT, nome + " " + DoubleToString(preco, _Digits) + "   " +
+                   (valor > 0.004 ? "+" : "") + Dinheiro(valor));
+  }
+
+void RotulosNiveis()
+  {
+   ObjectsDeleteAll(0, PFX + "NV_");
+   double k = ValorPorUnidade();
+   if(k <= 0) return;
+   datetime t = iTime(_Symbol, _Period, 0);
+
+   //--- posições: valor a partir do preço de entrada (médio no netting)
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+     {
+      ulong tk = PositionGetTicket(i);
+      if(tk == 0 || PositionGetString(POSITION_SYMBOL) != _Symbol) continue;
+      int    d  = (PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY) ? 1 : -1;
+      double v  = PositionGetDouble(POSITION_VOLUME), e = PositionGetDouble(POSITION_PRICE_OPEN);
+      double sl = PositionGetDouble(POSITION_SL), tp = PositionGetDouble(POSITION_TP);
+      if(sl > 0) RotuloNivel("NV_p" + (string)tk + "s", t, sl, "STOP", d * (sl - e) * k * v, CFG_STOP);
+      if(tp > 0) RotuloNivel("NV_p" + (string)tk + "t", t, tp, "ALVO", d * (tp - e) * k * v, CFG_ALVO);
+     }
+
+   //--- ordens pendentes: valor a partir do preço em que a ordem executa
+   for(int i = OrdersTotal() - 1; i >= 0; i--)
+     {
+      ulong tk = OrderGetTicket(i);
+      if(tk == 0 || OrderGetString(ORDER_SYMBOL) != _Symbol) continue;
+      ENUM_ORDER_TYPE tipo = (ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
+      int d = (tipo == ORDER_TYPE_BUY_LIMIT || tipo == ORDER_TYPE_BUY_STOP || tipo == ORDER_TYPE_BUY_STOP_LIMIT) ? 1 : -1;
+      double e  = OrderGetDouble(ORDER_PRICE_STOPLIMIT);
+      if(e <= 0) e = OrderGetDouble(ORDER_PRICE_OPEN);
+      double v  = OrderGetDouble(ORDER_VOLUME_CURRENT);
+      double sl = OrderGetDouble(ORDER_SL), tp = OrderGetDouble(ORDER_TP);
+      if(sl > 0) RotuloNivel("NV_o" + (string)tk + "s", t, sl, "STOP", d * (sl - e) * k * v, CFG_STOP);
+      if(tp > 0) RotuloNivel("NV_o" + (string)tk + "t", t, tp, "ALVO", d * (tp - e) * k * v, CFG_ALVO);
+     }
   }
 
 //+------------------------------------------------------------------+
