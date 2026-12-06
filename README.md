@@ -257,7 +257,7 @@ O script usa o mesmo Wine do MT5 que estiver aberto, porque versões diferentes 
    gh release create v2.41 dist/BoletaChartTrading-v2.41.ex5 dist/RelatorioPerformance-v1.00.ex5 --title "v2.41" --notes "..."
    ```
 
-O `.ex5` não vai para o git (está no `.gitignore`). Gere de novo a cada versão.
+Os `.ex5` de cada versão ficam versionados em `dist/`. Os demais `.ex5` são ignorados pelo `.gitignore`.
 
 ## Limitações conhecidas
 
