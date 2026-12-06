@@ -100,6 +100,16 @@ As mudanças são salvas na hora em `MQL5/Files/BoletaConfig.txt`. O botão **Pa
 
 Teste primeiro em **conta demo**.
 
+## Template do gráfico (`templates/basic.tpl`)
+
+Gráfico pronto: fundo preto, candles verde e vermelho, três médias adaptativas (AMA 9, 21 e 200) e a boleta já anexada.
+
+1. Copie `templates/basic.tpl` para `MQL5/Profiles/Templates/`, dentro da pasta de dados do MT5.
+2. No gráfico, clique com o botão direito e vá em **Templates → basic**.
+3. Para que todo gráfico novo já abra assim, salve também com o nome **default** (**Charts → Template → Save Template**).
+
+O template chama `Experts\Boleta\BoletaChartTrading.ex5`. Coloque o `.ex5` nessa pasta, ou aplique o template e arraste a boleta de novo.
+
 ## Compilação
 
 ### Windows
