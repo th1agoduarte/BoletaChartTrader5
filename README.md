@@ -1,6 +1,8 @@
 # BoletaChartTrader5
 
-Boleta de negociação com *chart trading* para **MetaTrader 5**, escrita em MQL5 (Expert Advisor). Versão atual: **2.40**.
+Boleta de negociação com *chart trading* para **MetaTrader 5**, escrita em MQL5 (Expert Advisor). Versão atual: **2.41**.
+
+Inclui também o **Relatório de Performance** (`RelatorioPerformance.mq5`, indicador), com resumo estatístico, lista de operações e gráficos. Veja a seção [Relatório de Performance](#relatório-de-performance).
 
 - **Shift + clique** no gráfico compra e **Ctrl + clique** vende. A ordem vira limite ou stop conforme o lado do preço.
 - Ao segurar Shift ou Ctrl, aparece uma **prévia** com as linhas de entrada, stop e alvo da estratégia e o **valor em dinheiro** de cada uma, calculado pela quantidade.
@@ -12,6 +14,7 @@ Boleta de negociação com *chart trading* para **MetaTrader 5**, escrita em MQL
 - **Painel** com conta, status do servidor e do mercado, total financeiro, margem da ordem, resultado e margem da conta. Pode ser minimizado.
 - **Tela ⚙** para tamanho de fonte, cores, espessuras e estilos.
 - Funciona em conta **netting** (B3) e **hedge** (forex/CFD).
+- **Relatório de Performance** em outra janela, que pode ficar no mesmo gráfico da boleta.
 
 ## Painel
 
@@ -128,6 +131,51 @@ As mudanças são salvas na hora em `MQL5/Files/BoletaConfig.txt`. O botão **Pa
 
 > O MT5 só desenha espessura maior que 1 em linha **sólida**.
 
+## Relatório de Performance
+
+Indicador `RelatorioPerformance.mq5`. Abre uma janela por cima do gráfico com o desempenho da conta, no estilo do relatório do Profit. O indicador não envia ordens, por isso pode ficar no mesmo gráfico da boleta. Shift/Ctrl + clique em cima da janela do relatório não vira ordem.
+
+**Filtros** (linha de cima):
+
+- **Conta**: a conta conectada no MT5.
+- **Ativo**: *Todos Ativos* ou um ativo específico. A lista traz os ativos que têm operações no histórico.
+- **Período**: Hoje, Semanal, 30 Dias, Mensal, 3 Meses, Trimestral, 6 Meses, Semestre, ano atual, 12 Meses, Tudo e Personalizado. As datas do Personalizado ficam nos parâmetros do indicador.
+
+A **faixa de totais** mostra Resultado Total, Lucro Bruto, Prejuízo Bruto, Operações, % de Vencedoras, Custos e Comissões.
+
+**O que conta como operação**: do momento em que a posição sai do zero até ela voltar a zero.
+
+- Em conta **netting**, cada ativo é acompanhado separadamente. Aumentos de posição entram na mesma operação, e nesse caso a coluna *Médio* mostra "Sim". Uma virada de mão fecha uma operação e abre outra.
+- Em conta **hedge**, cada posição é uma operação.
+- Só entram operações **encerradas**, dentro do período. O que vale é a data de fechamento.
+
+### Abas
+
+| Aba | Conteúdo |
+|---|---|
+| Resumo | Saldo líquido e bruto, lucro e prejuízo bruto, fator de lucro, custos, nº de operações, vencedoras, perdedoras e zeradas, médias, maior operação, maiores sequências, tempos médios, máximo de contratos, patrimônio necessário, retorno, % do tempo posicionado, patrimônio máximo e declínio máximo (topo ao fundo e trade a trade). |
+| Operações | Tabela com Ativo, Abertura, Fechamento, Duração, Qtd (C = começou comprado, V = começou vendido), preço médio de compra e de venda, Médio, Res. Bruto, Res. (pts), Custos, Res. Líquido e Acumulado. Clique no cabeçalho para ordenar. Role com a roda do mouse ou com a barra. |
+| Gráficos | Patrimônio (resultado acumulado), resultado por operação, por ativo, por período (dia ou mês) e por horário de entrada. |
+
+### Definições
+
+- **Res. Bruto** = lucro do MT5 (`DEAL_PROFIT`). **Custos** = comissão + taxas + swap. **Res. Líquido** = bruto + custos.
+- **Vencedoras e perdedoras** são classificadas pelo resultado bruto. O acumulado, o patrimônio e o drawdown usam o líquido.
+- **Res. (pts)** = (preço médio de venda − preço médio de compra) ÷ *point* do ativo.
+- **Patrimônio Necessário** = maior valor nocional de uma operação (qtd × preço × valor do ponto).
+- **Retorno no Capital Inicial** = resultado líquido ÷ patrimônio necessário.
+- **Declínio Máximo (Topo ao Fundo)** = maior queda do resultado acumulado a partir de um topo. **Declínio Máximo (Trade a Trade)** = maior operação perdedora.
+
+### Uso
+
+- Para mover a janela, arraste pela barra de título. Para mudar o tamanho, arraste o canto inferior direito.
+- **—** minimiza a janela, e minimizada ela mostra só o resultado. **X** remove o indicador.
+- **CSV** grava as operações filtradas em `MQL5/Files/Relatorio_<conta>_<data>.csv`, separado por `;` e com vírgula decimal, pronto para abrir no Excel.
+- Posição, tamanho, aba e período ficam salvos por gráfico. Mudar os parâmetros do indicador volta para os valores informados neles.
+- O relatório se atualiza sozinho a cada nova execução.
+
+Parâmetros: período inicial, datas do Personalizado, posição, largura, altura e tamanho da fonte (a janela inteira acompanha a escala da fonte).
+
 ## Parâmetros do EA
 
 | Grupo | Parâmetro | Padrão |
@@ -160,10 +208,11 @@ O estado minimizado é guardado por gráfico, em uma variável global do termina
 ## Instalação (usuário final)
 
 1. No MT5, abra **Arquivo → Abrir pasta de dados** (*File → Open Data Folder*).
-2. Copie `BoletaChartTrading-vX.Y.ex5` para `MQL5/Experts/`.
+2. Copie `BoletaChartTrading-vX.Y.ex5` para `MQL5/Experts/`. Copie o relatório, `RelatorioPerformance-vX.Y.ex5`, para `MQL5/Indicators/`.
 3. No **Navegador** (Ctrl+N), clique com o botão direito em *Expert Advisors* e depois em **Atualizar**. Arraste a boleta para o gráfico.
 4. Na aba **Comum** (*Common*), marque **Permitir Algo Trading** (*Allow Algo Trading*).
 5. Ligue o botão **Algo Trading** na barra de ferramentas (Ctrl+E). O ícone tem que ficar **verde**. Se ele desligar sozinho, marque *Allow algorithmic trading* em **Tools → Options → Expert Advisors**.
+6. Relatório: no Navegador, em *Indicadores*, arraste **RelatorioPerformance** para qualquer gráfico.
 
 Teste primeiro em **conta demo**.
 
@@ -181,13 +230,13 @@ O template chama `Experts\Boleta\BoletaChartTrading.ex5`. Coloque o `.ex5` nessa
 
 ### Windows
 
-Abra `BoletaChartTrading.mq5` no **MetaEditor**, que vem com o MT5, e aperte **F7**. O `.ex5` é gerado ao lado do `.mq5`.
+Abra `BoletaChartTrading.mq5` e `RelatorioPerformance.mq5` no **MetaEditor**, que vem com o MT5, e aperte **F7** em cada um. O `.ex5` é gerado ao lado do `.mq5`.
 
 ### Linux (MT5 no Wine)
 
 ```bash
-./compilar.sh          # compila e instala no MT5 local, para testar
-./compilar.sh --dist   # idem + gera dist/BoletaChartTrading-v<versão>.ex5
+./compilar.sh          # compila os dois e instala no MT5 local (Experts/Boleta e Indicators/Boleta)
+./compilar.sh --dist   # idem + gera dist/<Programa>-v<versão>.ex5
 ```
 
 Variáveis opcionais:
@@ -200,12 +249,12 @@ O script usa o mesmo Wine do MT5 que estiver aberto, porque versões diferentes 
 
 ### Distribuir
 
-1. Atualize `#property version` em `BoletaChartTrading.mq5`.
+1. Atualize `#property version` em `BoletaChartTrading.mq5` e/ou `RelatorioPerformance.mq5`.
 2. Rode `./compilar.sh --dist`, ou compile com F7 no Windows.
 3. Distribua **somente o `.ex5`** que fica em `dist/`. Ele roda em qualquer MT5 sem expor o código-fonte, e funciona em contas e corretoras diferentes.
 4. Opcional: publique como *Release* no GitHub, anexando o `.ex5`:
    ```bash
-   gh release create v2.40 dist/BoletaChartTrading-v2.40.ex5 --title "v2.40" --notes "..."
+   gh release create v2.41 dist/BoletaChartTrading-v2.41.ex5 dist/RelatorioPerformance-v1.00.ex5 --title "v2.41" --notes "..."
    ```
 
 O `.ex5` não vai para o git (está no `.gitignore`). Gere de novo a cada versão.
@@ -216,3 +265,4 @@ O `.ex5` não vai para o git (está no `.gitignore`). Gere de novo a cada versã
 - As linhas de posição e ordens que o próprio MT5 desenha ficam sempre por cima dos objetos, inclusive do painel.
 - No forex, uma ordem limite do lado errado do preço é recusada. A boleta avisa para usar C/V Mercado. Na B3, a ordem limite é enviada normalmente.
 - Os custos dependem do que a corretora lança no MT5.
+- O relatório mostra só a conta conectada. Para ver outra conta, conecte nela no MT5.

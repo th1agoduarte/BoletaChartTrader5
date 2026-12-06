@@ -8,7 +8,7 @@
 //|  - Resultado, margem e Ponto de Cobertura do dia                 |
 //+------------------------------------------------------------------+
 #property copyright   "Uso pessoal"
-#property version     "2.40"
+#property version     "2.41"
 #property description "Boleta com chart trading: Shift+clique compra, Ctrl+clique vende."
 #property description "Estratégias de stop/alvo, resultado, margem e Ponto de Cobertura do dia."
 
@@ -695,8 +695,19 @@ bool DentroRet(int x, int y, int rx, int ry, int rw, int rh)
    return x >= rx && x <= rx + rw && y >= ry && y <= ry + rh;
   }
 
+//--- janela do indicador RelatorioPerformance no mesmo gráfico: cliques ali não viram ordem
+bool DentroRelatorio(int x, int y)
+  {
+   string r = "BLR_canvas";
+   if(ObjectFind(0, r) < 0) return false;
+   int rx = (int)ObjectGetInteger(0, r, OBJPROP_XDISTANCE), ry = (int)ObjectGetInteger(0, r, OBJPROP_YDISTANCE);
+   int rw = (int)ObjectGetInteger(0, r, OBJPROP_XSIZE),     rh = (int)ObjectGetInteger(0, r, OBJPROP_YSIZE);
+   return DentroRet(x, y, rx, ry, rw, rh);
+  }
+
 bool DentroDoPainel(int x, int y)
   {
+   if(DentroRelatorio(x, y)) return true;
    x = InpPainelX + (int)MathRound((x - InpPainelX) / g_esc);
    y = InpPainelY + (int)MathRound((y - InpPainelY) / g_esc);
    if(DentroRet(x, y, InpPainelX, InpPainelY, PW, g_ph)) return true;
