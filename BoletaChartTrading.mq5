@@ -8,7 +8,7 @@
 //|  - Resultado, margem e Ponto de Cobertura do dia                 |
 //+------------------------------------------------------------------+
 #property copyright   "Uso pessoal"
-#property version     "2.10"
+#property version     "2.20"
 #property description "Boleta com chart trading: Shift+clique compra, Ctrl+clique vende."
 #property description "Estratégias de stop/alvo, resultado, margem e Ponto de Cobertura do dia."
 
@@ -104,6 +104,10 @@ color    g_cfgCor[NCFG];
 int      g_cfgEsp[NCFG];
 int      g_cfgEst[NCFG];
 bool     g_cfgAberto = false;
+int      g_fontePainel  = 9;     // 9 = tamanho original; o painel inteiro escala junto
+int      g_fonteGrafico = 8;     // textos desenhados no gráfico
+double   g_esc = 1.0;            // escala do painel = g_fontePainel / 9
+int      g_yTrava = 0;           // y lógico do cadeado
 int      g_cfgPal = -1;      // item com a paleta aberta
 int      g_cfgH = 0;
 color    g_paleta[] = {clrGold, clrYellow, C'236,160,30', clrOrangeRed, clrRed, C'235,75,75', clrCrimson, clrMagenta, clrViolet, clrWhite,
@@ -298,11 +302,33 @@ void Obj(const string n, ENUM_OBJECT tipo)
    ObjectSetInteger(0, n, OBJPROP_BACK, false);
   }
 
+//--- escala do painel: coordenadas lógicas -> pixels
+int PX(int x)   { return InpPainelX + (int)MathRound((x - InpPainelX) * g_esc); }
+int PY(int y)   { return InpPainelY + (int)MathRound((y - InpPainelY) * g_esc); }
+int ZZ(int v)   { return (int)MathRound(v * g_esc); }
+int FT(int tam) { return (int)MathMax(5, MathRound(tam * g_esc)); }
+
 void Pos(const string n, int x, int y)
   {
    ObjectSetInteger(0, n, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+   ObjectSetInteger(0, n, OBJPROP_XDISTANCE, PX(x));
+   ObjectSetInteger(0, n, OBJPROP_YDISTANCE, PY(y));
+  }
+
+//--- rótulo em pixels absolutos do gráfico (prévia), sem escala do painel
+void TxtAbs(string id, int x, int y, string texto, color cor, int tam, string fonte, int z)
+  {
+   string n = PFX + id;
+   Obj(n, OBJ_LABEL);
+   ObjectSetInteger(0, n, OBJPROP_CORNER, CORNER_LEFT_UPPER);
    ObjectSetInteger(0, n, OBJPROP_XDISTANCE, x);
    ObjectSetInteger(0, n, OBJPROP_YDISTANCE, y);
+   ObjectSetInteger(0, n, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
+   ObjectSetInteger(0, n, OBJPROP_COLOR, cor);
+   ObjectSetInteger(0, n, OBJPROP_FONTSIZE, tam);
+   ObjectSetString(0, n, OBJPROP_FONT, fonte);
+   ObjectSetString(0, n, OBJPROP_TEXT, texto);
+   ObjectSetInteger(0, n, OBJPROP_ZORDER, z);
   }
 
 void Ret(string id, int x, int y, int w, int h, color bg, color borda, int z = 10)
@@ -310,8 +336,8 @@ void Ret(string id, int x, int y, int w, int h, color bg, color borda, int z = 1
    string n = PFX + id;
    Obj(n, OBJ_RECTANGLE_LABEL);
    Pos(n, x, y);
-   ObjectSetInteger(0, n, OBJPROP_XSIZE, w);
-   ObjectSetInteger(0, n, OBJPROP_YSIZE, h);
+   ObjectSetInteger(0, n, OBJPROP_XSIZE, ZZ(w));
+   ObjectSetInteger(0, n, OBJPROP_YSIZE, ZZ(h));
    ObjectSetInteger(0, n, OBJPROP_BGCOLOR, bg);
    ObjectSetInteger(0, n, OBJPROP_BORDER_TYPE, BORDER_FLAT);
    ObjectSetInteger(0, n, OBJPROP_COLOR, borda);
@@ -326,7 +352,7 @@ void Txt(string id, int x, int y, string texto, color cor, int tam = 9,
    Pos(n, x, y);
    ObjectSetInteger(0, n, OBJPROP_ANCHOR, anc);
    ObjectSetInteger(0, n, OBJPROP_COLOR, cor);
-   ObjectSetInteger(0, n, OBJPROP_FONTSIZE, tam);
+   ObjectSetInteger(0, n, OBJPROP_FONTSIZE, FT(tam));
    ObjectSetString(0, n, OBJPROP_FONT, fonte);
    ObjectSetString(0, n, OBJPROP_TEXT, texto);
    ObjectSetInteger(0, n, OBJPROP_ZORDER, z);
@@ -346,12 +372,12 @@ void Btn(string id, int x, int y, int w, int h, string texto, color bg, color co
    string n = PFX + id;
    Obj(n, OBJ_BUTTON);
    Pos(n, x, y);
-   ObjectSetInteger(0, n, OBJPROP_XSIZE, w);
-   ObjectSetInteger(0, n, OBJPROP_YSIZE, h);
+   ObjectSetInteger(0, n, OBJPROP_XSIZE, ZZ(w));
+   ObjectSetInteger(0, n, OBJPROP_YSIZE, ZZ(h));
    ObjectSetInteger(0, n, OBJPROP_BGCOLOR, bg);
    ObjectSetInteger(0, n, OBJPROP_BORDER_COLOR, bg);
    ObjectSetInteger(0, n, OBJPROP_COLOR, cor);
-   ObjectSetInteger(0, n, OBJPROP_FONTSIZE, tam);
+   ObjectSetInteger(0, n, OBJPROP_FONTSIZE, FT(tam));
    ObjectSetString(0, n, OBJPROP_FONT, fonte);
    ObjectSetString(0, n, OBJPROP_TEXT, texto);
    ObjectSetInteger(0, n, OBJPROP_STATE, false);
@@ -374,14 +400,14 @@ void Edt(string id, int x, int y, int w, int h, string texto, ENUM_ALIGN_MODE al
    string n = PFX + id;
    Obj(n, OBJ_EDIT);
    Pos(n, x, y);
-   ObjectSetInteger(0, n, OBJPROP_XSIZE, w);
-   ObjectSetInteger(0, n, OBJPROP_YSIZE, h);
+   ObjectSetInteger(0, n, OBJPROP_XSIZE, ZZ(w));
+   ObjectSetInteger(0, n, OBJPROP_YSIZE, ZZ(h));
    ObjectSetInteger(0, n, OBJPROP_ALIGN, alinha);
    ObjectSetInteger(0, n, OBJPROP_READONLY, somenteLeitura);
    ObjectSetInteger(0, n, OBJPROP_BGCOLOR, CCampo);
    ObjectSetInteger(0, n, OBJPROP_BORDER_COLOR, CBorda);
    ObjectSetInteger(0, n, OBJPROP_COLOR, CTexto);
-   ObjectSetInteger(0, n, OBJPROP_FONTSIZE, 9);
+   ObjectSetInteger(0, n, OBJPROP_FONTSIZE, FT(9));
    ObjectSetString(0, n, OBJPROP_FONT, FONTE);
    ObjectSetString(0, n, OBJPROP_TEXT, texto);
    ObjectSetInteger(0, n, OBJPROP_ZORDER, z);
@@ -415,13 +441,13 @@ void CriaPainel()
    Ret("topo",  x, y, PW, 24, CTopo, CBorda);
    Txt("hora", x + (PW - 46) / 2, yy + 4, "", CTexto, 10, ANCHOR_UPPER, FONTEB);
    Btn("cfgbtn", x + PW - 45, yy + 2, 20, 20, "@", CTopo, CTexto, 11, "Webdings", 13);   // Webdings @ = engrenagem
-   Dica("cfgbtn", "Cores e espessuras");
+   Dica("cfgbtn", "Cores, fontes e espessuras");
    Btn("minbtn", x + PW - 23, yy + 2, 20, 20, g_min ? "+" : "–", CTopo, CTexto, 11, FONTEB, 13);
    Dica("minbtn", g_min ? "Restaurar boleta" : "Minimizar boleta");
    if(g_min)
      {
       g_ph = 24;
-      ObjectSetInteger(0, PFX + "fundo", OBJPROP_YSIZE, g_ph);
+      ObjectSetInteger(0, PFX + "fundo", OBJPROP_YSIZE, ZZ(g_ph));
       return;
      }
    yy += 24 + 4;
@@ -521,7 +547,7 @@ void CriaPainel()
    yy += 15;
 
    g_ph = yy - y + 3;
-   ObjectSetInteger(0, PFX + "fundo", OBJPROP_YSIZE, g_ph);
+   ObjectSetInteger(0, PFX + "fundo", OBJPROP_YSIZE, ZZ(g_ph));
   }
 
 double QtdBotao(int n)
@@ -534,7 +560,8 @@ double QtdBotao(int n)
 //--- corta o texto para caber na largura (em pixels) com a fonte do rótulo
 string CabeTexto(string s, int tam, int maxw, string fonte = FONTE)
   {
-   TextSetFont(fonte, -tam * 10);
+   TextSetFont(fonte, -FT(tam) * 10);
+   maxw = ZZ(maxw);
    uint w = 0, h = 0;
    TextGetSize(s, w, h);
    if((int)w <= maxw) return s;
@@ -557,6 +584,7 @@ void Status(string msg, bool ok)
 void CriaCadeado(int x, int y)
   {
    Ret("trava",   x,     y,     22, 22, CCampo, CBorda, 12);
+   g_yTrava = y;
    Ret("trava_a", x + 7, y + 4, 8, 9,  CCampo, CFraco, 13);
    Ret("trava_c", x + 5, y + 9, 12, 9, CFraco, CFraco, 14);
   }
@@ -566,9 +594,8 @@ void AtualizaCadeado()
    int x = InpPainelX + MG + IW - 22;
    color c = g_travado ? CNegativo : CPositivo;
    //--- destravado: alça levantada para a direita
-   ObjectSetInteger(0, PFX + "trava_a", OBJPROP_XDISTANCE, g_travado ? x + 7 : x + 10);
-   ObjectSetInteger(0, PFX + "trava_a", OBJPROP_YDISTANCE,
-                    (int)ObjectGetInteger(0, PFX + "trava", OBJPROP_YDISTANCE) + (g_travado ? 4 : 2));
+   ObjectSetInteger(0, PFX + "trava_a", OBJPROP_XDISTANCE, PX(g_travado ? x + 7 : x + 10));
+   ObjectSetInteger(0, PFX + "trava_a", OBJPROP_YDISTANCE, PY(g_yTrava + (g_travado ? 4 : 2)));
    ObjectSetInteger(0, PFX + "trava_a", OBJPROP_COLOR, c);
    ObjectSetInteger(0, PFX + "trava_c", OBJPROP_COLOR, c);
    ObjectSetInteger(0, PFX + "trava_c", OBJPROP_BGCOLOR, c);
@@ -635,7 +662,7 @@ void AtualizaCabecalho()
       ObjectSetInteger(0, PFX + bts[i], OBJPROP_BGCOLOR, ok ? CTopo : CZerar);
       ObjectSetInteger(0, PFX + bts[i], OBJPROP_BORDER_COLOR, ok ? CTopo : CZerar);
      }
-   ObjectSetInteger(0, PFX + "hora", OBJPROP_FONTSIZE, ok ? 10 : 9);
+   ObjectSetInteger(0, PFX + "hora", OBJPROP_FONTSIZE, FT(ok ? 10 : 9));
    SetTxt("hora", CabeTexto(ok ? DataHora() : "ALGO TRADING DESLIGADO", ok ? 10 : 9, PW - 52, FONTEB), ok ? CTexto : clrWhite);
   }
 
@@ -663,6 +690,8 @@ bool DentroRet(int x, int y, int rx, int ry, int rw, int rh)
 
 bool DentroDoPainel(int x, int y)
   {
+   x = InpPainelX + (int)MathRound((x - InpPainelX) / g_esc);
+   y = InpPainelY + (int)MathRound((y - InpPainelY) / g_esc);
    if(DentroRet(x, y, InpPainelX, InpPainelY, PW, g_ph)) return true;
    if(g_listaAberta && DentroRet(x, y, InpPainelX + MG + LBLW, g_yEst + 22, IW - LBLW - 26, g_listaH)) return true;
    if(g_editorAberto && DentroRet(x, y, InpPainelX + PW + 4, g_yEst, ED_W, g_edH)) return true;
@@ -675,6 +704,7 @@ string GvMin() { return PFX + "min_" + (string)ChartID(); }
 //--- (re)cria o painel inteiro no modo atual e repõe o estado dos campos
 void MontaPainel()
   {
+   g_esc = g_fontePainel / 9.0;
    bool cfg = g_cfgAberto;
    FechaLista();
    FechaEditor();
@@ -713,6 +743,8 @@ void CfgPadrao()
    g_cfgCor[CFG_BTN_V]    = CVenda;                 g_cfgEst[CFG_BTN_V] = STYLE_SOLID;
    g_cfgCor[CFG_MT5_SLTP] = clrRed;                 g_cfgEst[CFG_MT5_SLTP] = STYLE_SOLID;
    for(int i = 0; i < NCFG; i++) g_cfgEsp[i] = 1;
+   g_fontePainel  = 9;
+   g_fonteGrafico = 8;
   }
 
 void SalvaConfig()
@@ -721,6 +753,8 @@ void SalvaConfig()
    if(h == INVALID_HANDLE) { Print("Erro ao salvar configuração: ", GetLastError()); return; }
    for(int i = 0; i < NCFG; i++)
       FileWriteString(h, (string)i + ";" + (string)(long)g_cfgCor[i] + ";" + (string)g_cfgEsp[i] + ";" + (string)g_cfgEst[i] + "\r\n");
+   FileWriteString(h, "fp;" + (string)g_fontePainel + "\r\n");
+   FileWriteString(h, "fg;" + (string)g_fonteGrafico + "\r\n");
    FileClose(h);
   }
 
@@ -733,7 +767,10 @@ void CarregaConfig()
    while(!FileIsEnding(h))
      {
       string p[];
-      if(StringSplit(FileReadString(h), ';', p) < 4) continue;
+      int np = StringSplit(FileReadString(h), ';', p);
+      if(np >= 2 && p[0] == "fp") { g_fontePainel  = (int)MathMax(7, MathMin(16, StringToInteger(p[1]))); continue; }
+      if(np >= 2 && p[0] == "fg") { g_fonteGrafico = (int)MathMax(6, MathMin(16, StringToInteger(p[1]))); continue; }
+      if(np < 4) continue;
       int i = (int)StringToInteger(p[0]);
       if(i < 0 || i >= NCFG) continue;
       g_cfgCor[i] = (color)StringToInteger(p[1]);
@@ -778,8 +815,22 @@ void AbreConfig()
 
    Ret("S_fundo", x, y, w, 10, CFundo, CBorda, 20);
    Ret("S_topo",  x, y, w, 24, CTopo, CBorda, 20);
-   Txt("S_tit", x + w / 2, yy + 4, "Cores e espessuras", CTexto, 10, ANCHOR_UPPER, FONTEB, 21);
+   Txt("S_tit", x + w / 2, yy + 4, "Cores, fontes e espessuras", CTexto, 10, ANCHOR_UPPER, FONTEB, 21);
    yy += 24 + MG;
+
+   //--- tamanhos de fonte
+   Txt("S_lfp", cx, yy + 3, "Fonte do painel", CTexto, 9, ANCHOR_LEFT_UPPER, FONTE, 21);
+   Btn("S_fpm", cx + 130, yy + 1, 16, 18, "-", CCampo, CTexto, 9, FONTEB, 22);
+   Txt("S_fpv", cx + 153, yy + 3, (string)g_fontePainel, CTexto, 9, ANCHOR_UPPER, FONTE, 21);
+   Btn("S_fpp", cx + 160, yy + 1, 16, 18, "+", CCampo, CTexto, 9, FONTEB, 22);
+   yy += 22;
+   Txt("S_lfg", cx, yy + 3, "Fonte do gráfico", CTexto, 9, ANCHOR_LEFT_UPPER, FONTE, 21);
+   Btn("S_fgm", cx + 130, yy + 1, 16, 18, "-", CCampo, CTexto, 9, FONTEB, 22);
+   Txt("S_fgv", cx + 153, yy + 3, (string)g_fonteGrafico, CTexto, 9, ANCHOR_UPPER, FONTE, 21);
+   Btn("S_fgp", cx + 160, yy + 1, 16, 18, "+", CCampo, CTexto, 9, FONTEB, 22);
+   yy += 22;
+   Ret("S_sep", cx, yy + 2, iw, 1, CBorda, CBorda, 21);
+   yy += 8;
    Txt("S_h1", cx,       yy, "Item",   CFraco, 8, ANCHOR_LEFT_UPPER, FONTE, 21);
    Txt("S_h2", cx + 102, yy, "Cor",    CFraco, 8, ANCHOR_LEFT_UPPER, FONTE, 21);
    Txt("S_h3", cx + 138, yy, "Esp.",   CFraco, 8, ANCHOR_LEFT_UPPER, FONTE, 21);
@@ -818,7 +869,7 @@ void AbreConfig()
    yy += 22 + MG;
 
    g_cfgH = yy - y;
-   ObjectSetInteger(0, PFX + "S_fundo", OBJPROP_YSIZE, g_cfgH);
+   ObjectSetInteger(0, PFX + "S_fundo", OBJPROP_YSIZE, ZZ(g_cfgH));
    g_cfgAberto = true;
   }
 
@@ -836,6 +887,10 @@ int IndiceDe(string b, string prefixo) { return (int)StringToInteger(StringSubst
 void TrataConfig(string b)
   {
    if(b == "S_fechar") { FechaConfig(); return; }
+   if(b == "S_fpm") { g_fontePainel  = MathMax(7,  g_fontePainel - 1);  AplicaConfig(); return; }
+   if(b == "S_fpp") { g_fontePainel  = MathMin(16, g_fontePainel + 1);  AplicaConfig(); return; }
+   if(b == "S_fgm") { g_fonteGrafico = MathMax(6,  g_fonteGrafico - 1); AplicaConfig(); return; }
+   if(b == "S_fgp") { g_fonteGrafico = MathMin(16, g_fonteGrafico + 1); AplicaConfig(); return; }
    if(b == "S_padrao") { CfgPadrao(); g_cfgPal = -1; AplicaConfig(); Status("Cores padrão restauradas", true); return; }
    if(StringFind(b, "S_cor_") == 0)
      {
@@ -996,7 +1051,7 @@ void AbreEditor()
    yy += 22 + MG;
 
    g_edH = yy - y;
-   ObjectSetInteger(0, PFX + "E_fundo", OBJPROP_YSIZE, g_edH);
+   ObjectSetInteger(0, PFX + "E_fundo", OBJPROP_YSIZE, ZZ(g_edH));
    g_editorAberto = true;
   }
 
@@ -1111,13 +1166,13 @@ void LinhaPC(double preco, double S, double totalDia)
      {
       ObjectCreate(0, t, OBJ_TEXT, 0, tempo, preco);
       ObjectSetInteger(0, t, OBJPROP_ANCHOR, ANCHOR_RIGHT_LOWER);
-      ObjectSetInteger(0, t, OBJPROP_FONTSIZE, 8);
       ObjectSetString(0, t, OBJPROP_FONT, FONTE);
       ObjectSetInteger(0, t, OBJPROP_SELECTABLE, false);
       ObjectSetInteger(0, t, OBJPROP_HIDDEN, true);
      }
    ObjectMove(0, t, 0, tempo, preco);
    ObjectSetInteger(0, t, OBJPROP_COLOR, g_cfgCor[CFG_PC]);
+   ObjectSetInteger(0, t, OBJPROP_FONTSIZE, g_fonteGrafico);
    ObjectSetString(0, t, OBJPROP_TEXT, desc);
 
    //--- abaixo da linha: resultado do dia e distância do preço atual até a cobertura
@@ -1134,12 +1189,12 @@ void LinhaPC(double preco, double S, double totalDia)
      {
       ObjectCreate(0, r, OBJ_TEXT, 0, tempo, preco);
       ObjectSetInteger(0, r, OBJPROP_ANCHOR, ANCHOR_RIGHT_UPPER);
-      ObjectSetInteger(0, r, OBJPROP_FONTSIZE, 8);
       ObjectSetString(0, r, OBJPROP_FONT, FONTEB);
       ObjectSetInteger(0, r, OBJPROP_SELECTABLE, false);
       ObjectSetInteger(0, r, OBJPROP_HIDDEN, true);
      }
    ObjectMove(0, r, 0, tempo, preco);
+   ObjectSetInteger(0, r, OBJPROP_FONTSIZE, g_fonteGrafico);
    ObjectSetInteger(0, r, OBJPROP_COLOR, totalDia < -0.004 ? CNegativo : CPositivo);
    ObjectSetString(0, r, OBJPROP_TEXT, "Dia " + (totalDia > 0.004 ? "+" : "") + Dinheiro(totalDia) + dist);
    ObjectSetString(0, r, OBJPROP_TOOLTIP, "Resultado do dia (realizado + aberto) e distância do preço atual até a cobertura");
@@ -1453,7 +1508,8 @@ void RotuloPrevia(string id, int x, datetime t, double preco, string texto, colo
   {
    int px = 0, py = 0;
    if(!ChartTimePriceToXY(0, 0, t, preco, px, py)) { ObjectDelete(0, PFX + id); return; }
-   Txt(id, x + 14, py - 17, texto, c, 9, ANCHOR_LEFT_UPPER, FONTEB, 30);
+   int tam = g_fonteGrafico + 1;
+   TxtAbs(id, x + 14, py - (int)MathRound(tam * 2.0), texto, c, tam, FONTEB, 30);
   }
 
 void ApagaPrevia(string id)

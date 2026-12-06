@@ -7,14 +7,14 @@ Boleta de negociação com *chart trading* para **MetaTrader 5**, escrita em MQL
 - **Ponto de Cobertura**: linha no preço em que o resultado do dia no ativo volta a zero, com o lucro ou prejuízo do dia e a distância até ela.
 - **Estratégias** de stop e alvo automáticos, salvas em arquivo.
 - **Painel** com conta, status do servidor e do mercado, total financeiro, margem da ordem, resultado e margem da conta.
-- **Tela ⚙** para escolher cores, espessuras e estilos das linhas e dos botões.
+- **Tela ⚙** para escolher tamanho da fonte, cores, espessuras e estilos das linhas e dos botões.
 - Funciona em conta **netting** (B3) e **hedge** (forex/CFD).
 
 ## Painel
 
 | Parte | O que faz |
 |---|---|
-| Topo | Data e hora do servidor, ⚙ (cores e espessuras) e – / + (minimizar e restaurar). Fica **vermelho** com "ALGO TRADING DESLIGADO" quando o MT5 não permite que o EA opere. |
+| Topo | Data e hora do servidor, ⚙ (cores, fontes e espessuras) e – / + (minimizar e restaurar). Fica **vermelho** com "ALGO TRADING DESLIGADO" quando o MT5 não permite que o EA opere. |
 | Servidor / Mercado | ● Conectado · ping em ms. ● Mercado aberto ou fechado, conforme a sessão de negociação do ativo. |
 | Conta + cadeado | Conta conectada (Demo/Real, número, Hedge/Netting). O cadeado **trava** o envio de qualquer ordem. |
 | Estrat. | Lista de estratégias (`<Nenhuma>` = sem stop/alvo). O **+** abre o editor (Nome, Stop, Alvo, Salvar, Excluir). |
@@ -57,9 +57,14 @@ Com uma estratégia selecionada, o stop e o alvo entram sozinhos:
 
 Elas ficam salvas em `MQL5/Files/BoletaEstrategias.txt`.
 
-## Cores e espessuras (⚙)
+## Cores, fontes e espessuras (⚙)
 
-Itens configuráveis: Cobertura, prévia de entrada de compra e de venda, prévia de stop, prévia de alvo, botões de compra e de venda, e as linhas de stop/alvo desenhadas pelo próprio MT5.
+**Fontes:**
+
+- **Fonte do painel** (7 a 16, padrão 9): aumenta ou diminui a boleta inteira. Botões, campos e espaçamentos crescem junto.
+- **Fonte do gráfico** (6 a 16, padrão 8): tamanho dos textos no gráfico (Cobertura e prévia de entrada, stop e alvo).
+
+**Linhas e botões.** Itens configuráveis: Cobertura, prévia de entrada de compra e de venda, prévia de stop, prévia de alvo, botões de compra e de venda, e as linhas de stop/alvo desenhadas pelo próprio MT5.
 
 - Clique na **cor** para abrir a paleta.
 - Use **– / +** para a espessura (1 a 5).
