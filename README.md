@@ -4,6 +4,8 @@ Boleta de negociação com *chart trading* para **MetaTrader 5**, escrita em MQL
 
 Inclui também o **Relatório de Performance** (`RelatorioPerformance.mq5`, indicador), com resumo estatístico, lista de operações e gráficos. Veja a seção [Relatório de Performance](#relatório-de-performance).
 
+E o **Radar** (`RadarAtivos.mq5`, EA que não opera): você escolhe o dia e o horário e ele mostra os melhores ativos, com os pregões das bolsas (EUA, Europa, Japão, China, Hong Kong, Coreia, Austrália). Também tem um mapa de horários por ativo e **alertas** na tela, com som e por push no celular. Veja a seção [Radar de Ativos](#radar-de-ativos-e-alertas).
+
 - **Shift + clique** no gráfico compra e **Ctrl + clique** vende. A ordem vira limite ou stop conforme o lado do preço.
 - Ao segurar Shift ou Ctrl, aparece uma **prévia** com as linhas de entrada, stop e alvo da estratégia e o **valor em dinheiro** de cada uma, calculado pela quantidade.
 - A ordem pendente já sai com **stop e alvo**. As linhas ficam no gráfico e podem ser **arrastadas** para mudar.
@@ -15,6 +17,7 @@ Inclui também o **Relatório de Performance** (`RelatorioPerformance.mq5`, indi
 - **Tela ⚙** para tamanho de fonte, cores, espessuras e estilos.
 - Funciona em conta **netting** (B3) e **hedge** (forex/CFD).
 - **Relatório de Performance** em outra janela, que pode ficar no mesmo gráfico da boleta.
+- **Radar de ativos**: melhores ativos por dia e horário, pregões das bolsas do mundo e alertas.
 
 ## Painel
 
@@ -176,6 +179,66 @@ A **faixa de totais** mostra Resultado Total, Lucro Bruto, Prejuízo Bruto, Oper
 
 Parâmetros: período inicial, datas do Personalizado, posição, largura, altura e tamanho da fonte (a janela inteira acompanha a escala da fonte).
 
+## Radar de Ativos e alertas
+
+EA `RadarAtivos.mq5`. Ele **não envia ordens**. Como o MT5 aceita só um EA por gráfico, abra um gráfico só para o Radar, de qualquer ativo, e arraste o Radar para ele. É preciso que o EA seja um Expert Advisor, e não um indicador, para enviar push.
+
+Ao ligar, o Radar varre **todos os ativos do servidor**, exceto ações (parâmetro *Quais ativos analisar*), com candles H1 e D1 dos últimos *N* dias (padrão 60). Os *N* melhores (padrão 10) são adicionados à Observação do Mercado. Todos os horários aparecem no **fuso do computador**: o Radar converte o fuso do servidor e o horário de verão de cada bolsa.
+
+### Aba Por horário (principal)
+
+Você escolhe **o dia e as horas**, e o Radar mostra **os melhores ativos para aquela janela**.
+
+- **Dia**: Seg–Sex ou um dia específico. O dia de hoje tem um traço amarelo. **Agora** seleciona hoje, na hora atual e na próxima.
+- **Horas**: clique numa hora da régua, ou arraste para escolher um intervalo. Ctrl+clique soma ou tira uma hora. **Dia todo** e **Limpar** também estão disponíveis.
+- **Pregões das bolsas**: Sydney, Tóquio, Seul, Xangai, Hong Kong, Europa (Frankfurt/Paris), Londres e Nova York. As barras mostram o horário de cada pregão à vista no seu fuso, já com o horário de verão, e o intervalo de almoço da Ásia. Ao lado do nome aparecem os índices da corretora ligados àquela bolsa; Seul aparece em cinza porque a Tickmill não tem índice da Coreia. A linha amarela marca a hora atual. **Clique numa bolsa** para selecionar o horário do pregão dela (Ctrl+clique soma ao que já está marcado).
+- **Filtro**: Todos, Índices, Forex, Metais, Energia, Cripto e Outros.
+- **Tabela da janela**: só os ativos que negociam nessa janela. Clique no cabeçalho para ordenar.
+
+| Coluna | Significado |
+|---|---|
+| Nota | 0 a 10, entre os ativos abertos na janela. Pesos: eficiência 45%, *vs. normal* 30% e direção 25%. Com 3 ou mais operações suas na janela, 30% vem do seu resultado. |
+| Mov./hora (pts) | Amplitude média do candle de 1 hora nessa janela. |
+| vs. normal | Movimento da janela comparado com a média do próprio ativo. 150% quer dizer que, nessa janela, o ativo se mexe 50% acima do normal dele. |
+| Spread méd. | Spread médio nessa janela, em pontos. |
+| Eficiência | Mov./hora ÷ spread: quantas vezes o movimento paga o custo. |
+| Direção | Média de \|fechamento − abertura\| ÷ amplitude dos candles de 1 hora. Quanto maior, menos vai e volta. |
+| Valor/hora lote mín. | Mov./hora em dinheiro no lote mínimo. |
+| Aberto | Em quantos % da janela houve negociação. |
+| Suas ops / Seu resultado | Suas operações iniciadas nessa janela (12 meses). |
+
+Clique num ativo para selecioná-lo. Depois use **Criar alerta nesta janela** (soma as horas ao alerta do ativo) ou **Ver mapa do ativo**. Clicar duas vezes no ativo também abre o mapa.
+
+### Aba Mapa do ativo
+
+- **Mapa de calor** com os dias da semana × horas. Tem dois modos:
+  - **Mercado**: movimento médio da hora, em pontos.
+  - **Meu resultado**: soma do resultado das suas operações, pela hora de entrada.
+- **Melhores horários**: as 6 melhores células, com o spread médio de cada uma.
+- **Atividade por dia**: compara cada dia da semana nas **mesmas horas**, com 100 = normal do ativo. Assim o domingo, que só tem a abertura da Ásia, não fica distorcido.
+- Clique nas células para marcar horários. Clicar no nome do dia marca ou desmarca a linha toda. **Marcar melhores horários** seleciona as células dos 20% melhores.
+- **Criar / atualizar alerta** grava os horários marcados como alerta do ativo.
+- O primeiro candle depois do fim de semana ou de um feriado fica fora das contas, porque a abertura distorce a amplitude.
+
+### Aba Ranking geral
+
+Ranking do período inteiro: nota de 0 a 10, com 65% eficiência e 35% direção, em percentil entre os ativos. Com 5 ou mais operações suas, 30% vem do seu acerto e fator de lucro. Clique num ativo para abrir o mapa dele. **Reanalisar** refaz a varredura.
+
+### Arquivos gerados (`MQL5/Files`)
+
+- `RadarRanking.csv`: o ranking geral, com melhor dia útil, melhores horas e descrição de cada ativo.
+- `RadarPorHorario.csv`: para cada dia e hora, as bolsas abertas, os 5 melhores ativos, o melhor índice e o melhor par de forex.
+
+### Aba Alertas
+
+- Opções: **Janela + som no MT5**, **Push no celular**, **Avisar também no fim da janela** e antecedência do aviso (padrão 5 minutos antes).
+- O aviso sai no início de cada bloco de horas marcado. Exemplo: "Radar XAUUSD: janela de operação começa às 10:00 (até 12:00). Spread agora 18 (média 22)".
+- Cada alerta pode ser ligado e desligado, **testado**, editado no mapa ou excluído.
+- Também dá para criar alertas na aba **Por horário**, com o botão **Criar alerta nesta janela**.
+- **Push**: no MT5, vá em **Ferramentas → Opções → Notificações**, marque *Ativar notificações push* e informe o **MetaQuotes ID**, que fica no app MetaTrader 5 do celular, em *Configurações → Chat e mensagens*. Use **Testar** para conferir.
+- Os alertas só disparam com o MT5 aberto e o Radar no gráfico.
+- Os alertas ficam salvos em `MQL5/Files/RadarAlertas.txt`.
+
 ## Parâmetros do EA
 
 | Grupo | Parâmetro | Padrão |
@@ -202,6 +265,7 @@ Ficam em `MQL5/Files/`, dentro da pasta de dados do MT5:
 |---|---|
 | `BoletaEstrategias.txt` | Estratégias e a que está selecionada. |
 | `BoletaConfig.txt` | Cores, espessuras, estilos e tamanhos de fonte. |
+| `RadarAlertas.txt` | Alertas do Radar e as opções de aviso. |
 
 O estado minimizado é guardado por gráfico, em uma variável global do terminal.
 
@@ -213,6 +277,7 @@ O estado minimizado é guardado por gráfico, em uma variável global do termina
 4. Na aba **Comum** (*Common*), marque **Permitir Algo Trading** (*Allow Algo Trading*).
 5. Ligue o botão **Algo Trading** na barra de ferramentas (Ctrl+E). O ícone tem que ficar **verde**. Se ele desligar sozinho, marque *Allow algorithmic trading* em **Tools → Options → Expert Advisors**.
 6. Relatório: no Navegador, em *Indicadores*, arraste **RelatorioPerformance** para qualquer gráfico.
+7. Radar: copie `RadarAtivos-vX.Y.ex5` para `MQL5/Experts/`, abra um gráfico só para ele e arraste o **RadarAtivos**.
 
 Teste primeiro em **conta demo**.
 
@@ -230,12 +295,12 @@ O template chama `Experts\Boleta\BoletaChartTrading.ex5`. Coloque o `.ex5` nessa
 
 ### Windows
 
-Abra `BoletaChartTrading.mq5` e `RelatorioPerformance.mq5` no **MetaEditor**, que vem com o MT5, e aperte **F7** em cada um. O `.ex5` é gerado ao lado do `.mq5`.
+Abra `BoletaChartTrading.mq5`, `RelatorioPerformance.mq5` e `RadarAtivos.mq5` no **MetaEditor**, que vem com o MT5, e aperte **F7** em cada um. O `.ex5` é gerado ao lado do `.mq5`.
 
 ### Linux (MT5 no Wine)
 
 ```bash
-./compilar.sh          # compila os dois e instala no MT5 local (Experts/Boleta e Indicators/Boleta)
+./compilar.sh          # compila os três e instala no MT5 local (Experts/Boleta e Indicators/Boleta)
 ./compilar.sh --dist   # idem + gera dist/<Programa>-v<versão>.ex5
 ```
 

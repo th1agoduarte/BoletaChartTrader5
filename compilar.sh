@@ -15,7 +15,7 @@ export WINEDEBUG=-all
 TERMINAL="${TERMINAL:-$WINEPREFIX/drive_c/Program Files/Tickmill MT5 Terminal}"
 
 # programa:pasta-do-MQL5
-PROGRAMAS=("BoletaChartTrading:Experts" "RelatorioPerformance:Indicators")
+PROGRAMAS=("BoletaChartTrading:Experts" "RelatorioPerformance:Indicators" "RadarAtivos:Experts")
 
 # Usa o mesmo Wine do MT5 que estiver aberto (versões diferentes não conversam)
 if [ -z "${WINE:-}" ]; then
