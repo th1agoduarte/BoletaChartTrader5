@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 #property copyright   "BoletaChartTrader5"
 #property link        "https://github.com/th1agoduarte/BoletaChartTrader5"
-#property version     "1.10"
+#property version     "1.11"
 #property description "Radar: escolha o dia e o horário e veja os melhores ativos; pregões das bolsas (EUA, Europa, Japão, China, Coreia...); mapa por ativo e alertas (tela, som e push). Não envia ordens."
 
 #include <Canvas\Canvas.mqh>
@@ -112,6 +112,14 @@ string   TIPOS[7] = {"Todos", "Índices", "Forex", "Metais", "Energia", "Cripto"
 struct Bolsa { string nome, syms; int tz, dst, a1, f1, a2, f2; color cor; };
 Bolsa    g_b[8];
 string   g_bSyms[8];                 // símbolos do servidor ligados a cada bolsa
+
+//--- ativos no gráfico de horários: os fixados (até MAXPIN) + o selecionado na tabela
+#define MAXPIN 4
+#define ARQPIN "RadarFixados.txt"
+string   g_pin[];
+int      g_chX0 = 0, g_chX1 = 0, g_chY0 = 0, g_chY1 = 0;   // área do gráfico de horários (onde soltar)
+int      g_dragA = -1, g_dragX = 0, g_dragY = 0;           // g_modo 4 = arrastando ativo da tabela
+bool     g_dragMov = false, g_dragCur = false;
 
 struct Zona { int x, y, w, h; string id; };
 Zona     g_z[];
@@ -416,6 +424,103 @@ datetime DataRef(int dia)
    return h + ((dia - w + 7) % 7) * 86400;
   }
 int MascaraDias(int dia) { return dia < 0 ? 0x3E : (1 << dia); }
+
+//+------------------------------------------------------------------+
+//| ativos no gráfico de horários                                    |
+//+------------------------------------------------------------------+
+int AchaPin(string s) { for(int k = 0; k < ArraySize(g_pin); k++) if(g_pin[k] == s) return k; return -1; }
+
+void SalvaPins()
+  {
+   int f = FileOpen(ARQPIN, FILE_WRITE | FILE_TXT | FILE_ANSI);
+   if(f == INVALID_HANDLE) return;
+   for(int k = 0; k < ArraySize(g_pin); k++) FileWriteString(f, g_pin[k] + "\r\n");
+   FileClose(f);
+  }
+
+void CarregaPins()
+  {
+   ArrayResize(g_pin, 0);
+   int f = FileOpen(ARQPIN, FILE_READ | FILE_TXT | FILE_ANSI);
+   if(f == INVALID_HANDLE) return;
+   while(!FileIsEnding(f) && ArraySize(g_pin) < MAXPIN)
+     {
+      string s = FileReadString(f);
+      StringTrimLeft(s); StringTrimRight(s);
+      if(s != "" && AchaPin(s) < 0) { int n = ArraySize(g_pin); ArrayResize(g_pin, n + 1); g_pin[n] = s; }
+     }
+   FileClose(f);
+  }
+
+void Fixa(int a)
+  {
+   if(a < 0 || a >= ArraySize(g_at)) return;
+   string s = g_at[a].sym;
+   if(AchaPin(s) >= 0) return;
+   string saiu = "";
+   if(ArraySize(g_pin) >= MAXPIN)   // cheio: sai o mais antigo
+     {
+      saiu = g_pin[0];
+      for(int j = 0; j < MAXPIN - 1; j++) g_pin[j] = g_pin[j + 1];
+      ArrayResize(g_pin, MAXPIN - 1);
+     }
+   int n = ArraySize(g_pin); ArrayResize(g_pin, n + 1); g_pin[n] = s;
+   SalvaPins();
+   Mensagem(s + " no gráfico de horários" + (saiu != "" ? " (saiu " + saiu + ")" : ""));
+  }
+
+void Desfixa(int k)
+  {
+   int u = ArraySize(g_pin) - 1;
+   if(k < 0 || k > u) return;
+   string s = g_pin[k];
+   for(int j = k; j < u; j++) g_pin[j] = g_pin[j + 1];
+   ArrayResize(g_pin, u);
+   SalvaPins();
+   Mensagem(s + " saiu do gráfico de horários");
+  }
+
+//--- movimento médio do ativo a na hora h (local), nos dias da máscara
+double HoraAtivo(int a, int dmask, int h, bool &tem)
+  {
+   double s = 0; int c = 0;
+   for(int d = 0; d < 7; d++)
+      if(((dmask >> d) & 1) != 0 && g_at[a].celN[d][h] > 0) { s += g_at[a].cel[d][h] * g_at[a].celN[d][h]; c += g_at[a].celN[d][h]; }
+   tem = c >= 2;
+   return tem ? s / c : 0;
+  }
+
+//--- melhores horas do ativo: as de mais movimento (20% mais altas) nos dias da máscara
+int MelhoresHorasAtivo(int a, int dmask)
+  {
+   double v[24], ord[];
+   bool   t[24];
+   for(int h = 0; h < 24; h++)
+     {
+      bool tt; v[h] = HoraAtivo(a, dmask, h, tt); t[h] = tt;
+      if(tt) { int n = ArraySize(ord); ArrayResize(ord, n + 1); ord[n] = v[h]; }
+     }
+   int n = ArraySize(ord);
+   if(n == 0) return 0;
+   ArraySort(ord);
+   double lim = ord[(int)MathFloor(n * 0.8)];
+   int m = 0;
+   for(int h = 0; h < 24; h++) if(t[h] && v[h] >= lim) m |= (1 << h);
+   for(int h = 1; h < 23; h++)   // buraco de 1 hora entre horas boas vira um bloco só
+      if(((m >> h) & 1) == 0 && ((m >> (h - 1)) & 1) != 0 && ((m >> (h + 1)) & 1) != 0 && t[h]) m |= (1 << h);
+   return m;
+  }
+
+//--- soltou o ativo arrastado da tabela: no gráfico fixa; sem arrastar, 2º clique abre o mapa
+void Solta(int x, int y)
+  {
+   int lx = x - g_x, ly = y - g_y;
+   if(g_dragMov) { if(g_aba == 0 && lx >= g_chX0 && lx < g_chX1 && ly >= g_chY0 && ly < g_chY1) Fixa(g_dragA); }
+   else if(g_dragCur && g_dragA >= 0 && AchaPin(g_at[g_dragA].sym) >= 0) { g_aba = 1; MapaDaJanela(); SalvaEstado(); }
+   else Fixa(g_dragA);
+   g_dragA = -1; g_dragMov = false; g_modo = 0;
+   Desenha();
+  }
 
 //+------------------------------------------------------------------+
 //| análise de mercado (candles H1 e D1)                             |
@@ -1012,6 +1117,18 @@ void Desenha()
       for(int i = 0; i < 3; i++)
          cv.Line(g_w - S(4 + 4 * i), g_h - S(3), g_w - S(3), g_h - S(4 + 4 * i), A(C_DIM));
       Z(g_w - S(14), g_h - S(14), S(14), S(14), "grip");
+      if(g_modo == 4 && g_dragMov && g_dragA >= 0 && g_aba == 0)
+        {
+         int lx = g_dragX - g_x, ly = g_dragY - g_y;
+         bool sobre = lx >= g_chX0 && lx < g_chX1 && ly >= g_chY0 && ly < g_chY1;
+         Borda(g_chX0 - S(3), g_chY0 - S(3), g_chX1 - g_chX0 + S(6), g_chY1 - g_chY0 + S(6), sobre ? C_VERDE : C_AMAR);
+         Fonte(9, true);
+         string s = g_at[g_dragA].sym + (sobre ? "  — solte para pôr no gráfico" : "  — arraste até os horários");
+         int w = TW(s) + S(16), gx = lx + S(10), gy = ly - S(10);
+         Ret(gx, gy, w, S(20), C_SEL);
+         Borda(gx, gy, w, S(20), C_TXT);
+         T(gx + S(8), gy + S(10), s, C_TXT, TA_LEFT | TA_VCENTER);
+        }
      }
    Borda(0, 0, g_w, g_h, C_BORDA);
    cv.Update(true);
@@ -1085,12 +1202,20 @@ void DesenhaHorario(int top)
    g_rL = L; g_rCw = cw;
    int yr = y + S(30), hr = S(20), lh = S(17), yl = yr + hr + S(3), NB = 8;
    datetime ref = DataRef(g_dia);
+   //--- linhas de ativos: os fixados + o selecionado na tabela (se ainda não estiver fixado)
+   int ra[]; bool rp[]; string rn[];
+   for(int k = 0; k < ArraySize(g_pin); k++)
+     {
+      int c = ArraySize(ra); ArrayResize(ra, c + 1); ArrayResize(rp, c + 1); ArrayResize(rn, c + 1);
+      ra[c] = AchaAtivo(g_pin[k]); rp[c] = true; rn[c] = g_pin[k];
+     }
+   int NA = MathMax(1, ArraySize(ra)), sep = S(6), NTh = NB * lh + sep + NA * lh;
    Fonte(8);
    T(x0, yr + hr / 2, "Horas (" + UtcLocal() + ") — arraste para escolher", C_DIM, TA_LEFT | TA_VCENTER);
    for(int h = 0; h < 24; h++)
      {
       bool s = ((g_hsel >> h) & 1) != 0;
-      if(s) Ret(L + h * cw, yl, cw, NB * lh, C'50,62,82');
+      if(s) Ret(L + h * cw, yl, cw, NTh, C'50,62,82');
       Ret(L + h * cw + 1, yr, cw - 2, hr, s ? C_SEL : C_CAIXA);
       T(L + h * cw + cw / 2, yr + hr / 2, (string)h, s ? C_TXT : C_DIM, TA_CENTER | TA_VCENTER);
       Z(L + h * cw, yr, cw, hr, "hr:" + (string)h);
@@ -1114,16 +1239,51 @@ void DesenhaHorario(int top)
         }
       Z(x0, yy, R - x0, lh, "bolsa:" + (string)b);
      }
+   //--- ativos: barra no melhor horário de cada um (as horas de mais movimento nos dias escolhidos)
+   color CORA[MAXPIN] = {C'235,195,80', C'90,205,215', C'225,120,175', C'160,210,90'};
+   int ya = yl + NB * lh + sep, dm = MascaraDias(g_dia);
+   cv.LineHorizontal(x0, R - 1, ya - sep / 2, A(C_DIM));
+   g_chX0 = x0; g_chX1 = R; g_chY0 = yr; g_chY1 = ya + NA * lh;
+   if(ArraySize(ra) == 0)
+     {
+      Fonte(8);
+      T(x0, ya + lh / 2, Corta("Clique nos ativos da tabela para ver aqui o melhor horário de cada um (até 4).", R - x0), C_DIM, TA_LEFT | TA_VCENTER);
+     }
+   for(int r = 0; r < ArraySize(ra); r++)
+     {
+      int a = ra[r], yy = ya + r * lh;
+      bool ok = a >= 0 && g_at[a].ok;
+      color cor = CORA[r % MAXPIN];
+      cv.LineHorizontal(L, R - 1, yy + lh - 1, A(C_GRADE));
+      Z(x0, yy, R - x0, lh, "ativoh:" + (string)a);
+      Fonte(8.5, true);
+      T(x0, yy + lh / 2, Corta(rn[r], S(70)), a == g_cur ? cor : C_TXT, TA_LEFT | TA_VCENTER);
+      int xn = x0 + S(74), xb = L - S(16);
+      int best = ok ? MelhoresHorasAtivo(a, dm) : 0;
+      string sub = a < 0 ? "fora da lista analisada" : (!g_at[a].ok ? (g_at[a].falhou ? "sem histórico" : "analisando...")
+                   : (best == 0 ? "sem dados nesse dia" : "melhor " + Blocos(best)));
+      Fonte(8);
+      T(xn, yy + lh / 2, Corta(sub, xb - xn - S(4)), C_DIM, TA_LEFT | TA_VCENTER);
+      for(int h = 0; h < 24; h++)
+        {
+         if(((best >> h) & 1) == 0 || (h > 0 && ((best >> (h - 1)) & 1) != 0)) continue;   // início de cada bloco
+         int f = h; while(f < 23 && ((best >> (f + 1)) & 1) != 0) f++;
+         Ret(L + h * cw, yy + S(3), (f - h + 1) * cw, lh - S(7), cor);
+        }
+      Fonte(9, true);
+      T(xb + S(7), yy + lh / 2, "×", C_DIM, TA_CENTER | TA_VCENTER);
+      Z(xb, yy, S(14), lh, "desfixa:" + (string)r);
+     }
    if(ref == HojeLocal())
      {
       int xn = L + (int)((long)(TimeLocal() - ref) * cw / 3600);
-      cv.LineVertical(xn, yr - S(2), yl + NB * lh, A(C_AMAR));
+      cv.LineVertical(xn, yr - S(2), yl + NTh, A(C_AMAR));
      }
    Fonte(7.5);
-   T(R, yl + NB * lh + S(1), "Pregões de " + TimeToString(ref, TIME_DATE) + " (" + DIAS[Dow(ref)] + "), já com horário de verão  •  clique numa bolsa para usar o horário dela", C'130,130,130', TA_RIGHT | TA_TOP);
+   T(R, yl + NTh + S(1), "Pregões de " + TimeToString(ref, TIME_DATE) + " (" + DIAS[Dow(ref)] + "), já com horário de verão  •  clique numa bolsa ou ativo para usar o horário dele", C'130,130,130', TA_RIGHT | TA_TOP);
 
    //--- filtro por tipo
-   int yf = yl + NB * lh + S(18);
+   int yf = yl + NTh + S(18);
    Fonte(9);
    x = x0;
    for(int k = 0; k < 7; k++)
@@ -1816,10 +1976,26 @@ void Clique(int lx, int ly, int x, int y, bool ctrl)
      }
    else if(StringFind(z, "linh:") == 0)
      {
-      int i = Arg(z);
-      if(i == g_cur) { g_aba = 1; MapaDaJanela(); SalvaEstado(); }   // 2º clique abre o mapa
-      else g_cur = i;
+      int i = Arg(z);                                   // seleciona; arrastar para o gráfico fixa; 2º clique abre o mapa (ao soltar)
+      g_dragCur = i == g_cur; g_cur = i;
+      g_dragA = i; g_dragMov = false; g_mx0 = x; g_my0 = y; g_modo = 4;
      }
+   else if(StringFind(z, "ativoh:") == 0)
+     {
+      int a = Arg(z);
+      if(a >= 0 && g_at[a].ok)
+        {
+         int m = MelhoresHorasAtivo(a, MascaraDias(g_dia));
+         if(m == 0) Mensagem(g_at[a].sym + " sem dados nesse dia");
+         else
+           {
+            g_hsel = ctrl ? (g_hsel | m) : m; g_scroll = 0; Janela();
+            Mensagem("Melhores horas de " + g_at[a].sym + ": " + Blocos(m) + " (" + UtcLocal() + ")");
+           }
+        }
+     }
+   else if(StringFind(z, "desfixa:") == 0) Desfixa(Arg(z));
+   else if(StringFind(z, "fixa:") == 0)    Fixa(Arg(z));
    else if(z == "alertajan") CriaAlertaJanela();
    else if(z == "vermapa")   { g_aba = 1; MapaDaJanela(); SalvaEstado(); }
    else if(z == "pgup") g_scroll -= g_visRows;
@@ -1887,6 +2063,14 @@ void MapaDaJanela()
 
 void Arrasta(int x, int y)
   {
+   if(g_modo == 4)
+     {
+      if(!g_dragMov && MathAbs(x - g_mx0) + MathAbs(y - g_my0) < S(6)) return;
+      if(g_dragMov && MathAbs(x - g_dragX) + MathAbs(y - g_dragY) < S(3)) return;
+      g_dragMov = true; g_dragX = x; g_dragY = y;
+      Desenha();
+      return;
+     }
    if(g_modo == 3)
      {
       int h = (x - g_x - g_rL) / MathMax(1, g_rCw);
@@ -1924,6 +2108,7 @@ void Mouse(int x, int y, int estado)
    else if(esq && g_modo != 0) Arrasta(x, y);
    else if(!esq && g_modo != 0)
      {
+      if(g_modo == 4) Solta(x, y);
       g_modo = 0; SalvaEstado();
       if(!dentro && g_sobre) { g_sobre = false; ChartSetInteger(0, CHART_MOUSE_SCROLL, g_scrollChart); }
      }
@@ -1950,6 +2135,7 @@ int OnInit()
    g_locOff = (int)MathRound((double)(TimeLocal() - TimeGMT()) / 1800.0) * 1800;
    IniBolsas();
    CarregaRegras();
+   CarregaPins();
    MontaLista();
    Reanalisa();
    Agora();

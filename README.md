@@ -10,7 +10,7 @@ E o **Radar** (`RadarAtivos.mq5`, EA que não opera): você escolhe o dia e o ho
 - Ao segurar Shift ou Ctrl, aparece uma **prévia** com as linhas de entrada, stop e alvo da estratégia e o **valor em dinheiro** de cada uma, calculado pela quantidade.
 - A ordem pendente já sai com **stop e alvo**. As linhas ficam no gráfico e podem ser **arrastadas** para mudar.
 - Cada linha de stop e alvo, de ordem pendente ou de posição aberta, mostra o **preço e o valor em dinheiro**.
-- **Ponto de Cobertura**: linha no preço em que o resultado do dia no ativo volta a zero, com o lucro ou prejuízo do dia e a distância até ela.
+- **Ponto de Cobertura**: linha no preço em que o resultado no ativo volta a zero, com o lucro ou prejuízo e a distância até ela. Pode ser **acumulada** desde uma data (padrão) ou só do dia.
 - **Custos** do dia (comissão, taxas e swap), resultado **líquido** e custo do **spread** antes de enviar a ordem.
 - **Estratégias** de stop e alvo, salvas em arquivo.
 - **Painel** com conta, status do servidor e do mercado, total financeiro, margem da ordem, resultado e margem da conta. Pode ser minimizado.
@@ -87,6 +87,18 @@ No gráfico, a linha mostra o preço acima dela. Abaixo, mostra o resultado do d
 
 - **No lucro**, a distância é a folga: quanto o mercado pode voltar antes de zerar o dia.
 - **No prejuízo**, é quanto o preço precisa andar a seu favor para você empatar.
+
+### Acumulada ou do dia
+
+Por padrão a Cobertura é **acumulada**: o "Realizado" da fórmula é todo o resultado realizado no ativo desde uma data de início, não só o do dia. Assim, um prejuízo de ontem continua sendo cobrado no preço de empate de hoje.
+
+- **Data de início**: o parâmetro *Acumulada: somar o realizado a partir de*. O padrão, 1970.01.01, soma todo o histórico do ativo na conta.
+- **Botão ↺**, ao lado de "Cobertura" no painel: recomeça a contagem a partir de agora, por exemplo depois de fechar um ciclo de operações. Vale o mais recente entre a data do parâmetro e o último ↺. Ele fica salvo por conta e ativo na variável global `BLT_cobini_<conta>_<ativo>` (F3). Para desfazer um ↺, apague essa variável.
+- Passe o mouse sobre o valor da Cobertura para ver desde quando ela está somando e quanto já foi realizado.
+- No gráfico, o rótulo abaixo da linha passa a mostrar `Acum. +US$ ...` em vez de `Dia ...`.
+- As linhas *Res. do Dia*, *Total*, *Custos* e *Líquido* do painel continuam sendo **do dia**.
+
+Para voltar ao comportamento antigo, mude o parâmetro *Cobertura* para **Do dia**.
 
 Por padrão, a Cobertura **não** considera os custos. Com o parâmetro *incluir custos na Cobertura* ligado, ela passa a marcar o empate **líquido**, já pagando comissão, taxas e swap, e o rótulo mostra o resultado líquido.
 
@@ -192,6 +204,7 @@ Você escolhe **o dia e as horas**, e o Radar mostra **os melhores ativos para a
 - **Dia**: Seg–Sex ou um dia específico. O dia de hoje tem um traço amarelo. **Agora** seleciona hoje, na hora atual e na próxima.
 - **Horas**: clique numa hora da régua, ou arraste para escolher um intervalo. Ctrl+clique soma ou tira uma hora. **Dia todo** e **Limpar** também estão disponíveis.
 - **Pregões das bolsas**: Sydney, Tóquio, Seul, Xangai, Hong Kong, Europa (Frankfurt/Paris), Londres e Nova York. As barras mostram o horário de cada pregão à vista no seu fuso, já com o horário de verão, e o intervalo de almoço da Ásia. Ao lado do nome aparecem os índices da corretora ligados àquela bolsa; Seul aparece em cinza porque a Tickmill não tem índice da Coreia. A linha amarela marca a hora atual. **Clique numa bolsa** para selecionar o horário do pregão dela (Ctrl+clique soma ao que já está marcado).
+- **Ativos no gráfico de horários**: clique nos ativos da tabela, ou arraste um deles até o gráfico, e cada um ganha uma linha embaixo das bolsas, com uma **barra no melhor horário** dele nos dias escolhidos, como os pregões. O melhor horário são as horas de mais movimento do ativo, as 20% mais altas, e um buraco de 1 hora entre elas vira um bloco só. Cabem até 4 ativos: no 5º, sai o mais antigo, e o **×** tira uma linha. Eles ficam salvos em `MQL5/Files/RadarFixados.txt`. **Clique na linha de um ativo** para selecionar o melhor horário dele: a tabela passa a ranquear essa janela. Clicar de novo num ativo que já está no gráfico abre o mapa dele.
 - **Filtro**: Todos, Índices, Forex, Metais, Energia, Cripto e Outros.
 - **Tabela da janela**: só os ativos que negociam nessa janela. Clique no cabeçalho para ordenar.
 
@@ -253,6 +266,8 @@ Ranking do período inteiro: nota de 0 a 10, com 65% eficiência e 35% direção
 | | Stop/Alvo da estratégia "Padrão" (criada na 1ª vez) | 150 / 300 |
 | Chart trading | Shift/Ctrl + clique ligado | sim |
 | Ponto de Cobertura | Mostrar linha | sim |
+| | Cobertura: do dia ou acumulada | acumulada |
+| | Acumulada: somar o realizado a partir de | 1970.01.01 (todo o histórico) |
 | | Incluir custos (comissão, taxas, swap) na Cobertura | não |
 | | Cor e estilo padrão da linha (depois, ajuste na tela ⚙) | dourado / tracejada |
 | Painel | Posição X/Y do painel (px) | 10 / 30 |

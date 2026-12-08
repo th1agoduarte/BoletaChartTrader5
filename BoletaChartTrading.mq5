@@ -8,7 +8,7 @@
 //|  - Resultado, margem e Ponto de Cobertura do dia                 |
 //+------------------------------------------------------------------+
 #property copyright   "Uso pessoal"
-#property version     "2.41"
+#property version     "2.42"
 #property description "Boleta com chart trading: Shift+clique compra, Ctrl+clique vende."
 #property description "Estratégias de stop/alvo, resultado, margem e Ponto de Cobertura do dia."
 
@@ -19,6 +19,12 @@ enum ENUM_UNIDADE
    UNIDADE_PRECO = 0, // Pontos de preço (WIN/WDO: 1 ponto = 1,0 no preço)
    UNIDADE_TICK  = 1, // Ticks (menor variação do ativo)
    UNIDADE_POINT = 2  // Points do MT5 (_Point)
+  };
+
+enum ENUM_COBERTURA
+  {
+   COB_DIA       = 0, // Do dia (realizado desde a meia-noite)
+   COB_ACUMULADA = 1  // Acumulada (realizado desde a data escolhida)
   };
 
 input group "Ordens"
@@ -42,6 +48,8 @@ input bool            InpAtalhosAtivos  = true;       // Shift/Ctrl + clique lig
 
 input group "Ponto de Cobertura"
 input bool            InpMostrarPC      = true;       // Mostrar linha no gráfico
+input ENUM_COBERTURA  InpCobModo        = COB_ACUMULADA; // Cobertura: do dia ou acumulada
+input datetime        InpCobDesde       = 0;          // Acumulada: somar o realizado a partir de (1970 = todo o histórico)
 input bool            InpIncluirTaxas   = false;      // Incluir custos (comissão, taxas, swap) na Cobertura
 input color           InpCorPC          = clrGold;    // Cor padrão da linha (ajuste fino na tela ⚙)
 input ENUM_LINE_STYLE InpEstiloPC       = STYLE_DASH; // Estilo padrão da linha
@@ -120,6 +128,8 @@ double   g_realizado = 0;      // resultado bruto realizado hoje (só preço)
 double   g_custoCom   = 0;      // comissões de hoje no ativo
 double   g_custoTaxa  = 0;      // taxas (fee) de hoje no ativo
 double   g_custoSwap  = 0;      // swap realizado hoje no ativo
+double   g_realAcum   = 0;      // Cobertura acumulada: resultado bruto realizado desde o início escolhido
+double   g_custoAcum  = 0;      // Cobertura acumulada: custos (comissão + taxas + swap) desde o início escolhido
 bool     g_recalcular = true;
 datetime g_dia = 0;
 //--- estratégias
@@ -532,8 +542,10 @@ void CriaPainel()
    string rot[] = {"Qtd", "Res. Aberto", "Res. do Dia", "Médio", "Total", "Custos", "Líquido", "Cobertura",
                    "Margem usada", "Margem livre", "Nível margem"};
    string ids[] = {"rq", "rab", "rdia", "rmed", "rtot", "rcus", "rliq", "rpc", "rmu", "rml", "rnm"};
+   int ypc = yy;
    for(int i = 0; i < ArraySize(ids); i++)
      {
+      if(ids[i] == "rpc") ypc = yy;
       if(ids[i] == "rmu")
         {
          Ret("sep1", cx, yy + 2, IW, 1, CBorda, CBorda);
@@ -544,6 +556,11 @@ void CriaPainel()
       yy += 18;
      }
    ObjectSetInteger(0, PFX + "lrpc", OBJPROP_COLOR, g_cfgCor[CFG_PC]);
+   if(InpCobModo == COB_ACUMULADA)
+     {
+      Btn("cobini", cx + 66, ypc - 1, 18, 16, "↺", CCampo, CTexto, 8);
+      Dica("cobini", "Recomeçar a Cobertura acumulada a partir de agora");
+     }
    yy += 2;
 
    Ret("sep2", cx, yy, IW, 1, CBorda, CBorda);
@@ -1108,11 +1125,23 @@ datetime InicioDoDia()
    return agora - (agora % 86400);
   }
 
-//--- resultado realizado hoje no ativo (saídas), opcionalmente com taxas
-double RealizadoDia()
+//--- Cobertura acumulada: começa na data do parâmetro ou no último "recomeçar" (o mais recente)
+string   GvCobIni() { return PFX + "cobini_" + (string)AccountInfoInteger(ACCOUNT_LOGIN) + "_" + _Symbol; }
+datetime InicioCobertura()
   {
-   g_custoCom = 0; g_custoTaxa = 0; g_custoSwap = 0;
-   if(!HistorySelect(InicioDoDia(), TimeCurrent() + 86400)) return 0;
+   datetime ini = InpCobDesde;
+   if(GlobalVariableCheck(GvCobIni())) ini = (datetime)MathMax((double)ini, GlobalVariableGet(GvCobIni()));
+   return ini;
+  }
+
+//--- resultado realizado hoje no ativo (saídas); custos do dia em g_custo*
+double RealizadoDia() { return Realizado(InicioDoDia(), g_custoCom, g_custoTaxa, g_custoSwap); }
+
+//--- resultado bruto realizado no ativo (saídas) desde "de", e os custos de todos os negócios
+double Realizado(datetime de, double &com, double &taxa, double &swap)
+  {
+   com = 0; taxa = 0; swap = 0;
+   if(!HistorySelect(de, TimeCurrent() + 86400)) return 0;
    double r = 0;
    int n = HistoryDealsTotal();
    for(int i = 0; i < n; i++)
@@ -1124,10 +1153,10 @@ double RealizadoDia()
       long entry = HistoryDealGetInteger(tk, DEAL_ENTRY);
       if(entry == DEAL_ENTRY_OUT || entry == DEAL_ENTRY_INOUT || entry == DEAL_ENTRY_OUT_BY)
          r += HistoryDealGetDouble(tk, DEAL_PROFIT);
-      //--- custos de todos os negócios do dia (entrada e saída)
-      g_custoCom  += HistoryDealGetDouble(tk, DEAL_COMMISSION);
-      g_custoTaxa += HistoryDealGetDouble(tk, DEAL_FEE);
-      g_custoSwap += HistoryDealGetDouble(tk, DEAL_SWAP);
+      //--- custos de todos os negócios do período (entrada e saída)
+      com  += HistoryDealGetDouble(tk, DEAL_COMMISSION);
+      taxa += HistoryDealGetDouble(tk, DEAL_FEE);
+      swap += HistoryDealGetDouble(tk, DEAL_SWAP);
      }
    return r;
   }
@@ -1166,7 +1195,7 @@ int PosicoesNoAtivo()
    return n;
   }
 
-void LinhaPC(double preco, double S, double totalDia)
+void LinhaPC(double preco, double S, double totalRef, string rotulo, string explica)
   {
    string n = PFX + "PC";
    if(ObjectFind(0, n) < 0)
@@ -1181,7 +1210,7 @@ void LinhaPC(double preco, double S, double totalDia)
    ObjectSetInteger(0, n, OBJPROP_WIDTH, g_cfgEsp[CFG_PC]);
    ObjectSetDouble(0, n, OBJPROP_PRICE, preco);
    string desc = "Cobertura " + DoubleToString(preco, _Digits);
-   ObjectSetString(0, n, OBJPROP_TOOLTIP, desc + " (resultado do dia zera neste preço)");
+   ObjectSetString(0, n, OBJPROP_TOOLTIP, desc + " (" + explica + " zera neste preço)");
 
    string t = PFX + "PCtxt";
    datetime tempo = iTime(_Symbol, _Period, 0);
@@ -1198,7 +1227,7 @@ void LinhaPC(double preco, double S, double totalDia)
    ObjectSetInteger(0, t, OBJPROP_FONTSIZE, g_fonteGrafico);
    ObjectSetString(0, t, OBJPROP_TEXT, desc);
 
-   //--- abaixo da linha: resultado do dia e distância do preço atual até a cobertura
+   //--- abaixo da linha: resultado (do dia ou acumulado) e distância do preço atual até a cobertura
    double atual = (S > 0) ? SymbolInfoDouble(_Symbol, SYMBOL_BID) : SymbolInfoDouble(_Symbol, SYMBOL_ASK);
    string dist = "";
    double um = Distancia(1.0);
@@ -1218,9 +1247,9 @@ void LinhaPC(double preco, double S, double totalDia)
      }
    ObjectMove(0, r, 0, tempo, preco);
    ObjectSetInteger(0, r, OBJPROP_FONTSIZE, g_fonteGrafico);
-   ObjectSetInteger(0, r, OBJPROP_COLOR, totalDia < -0.004 ? CNegativo : CPositivo);
-   ObjectSetString(0, r, OBJPROP_TEXT, "Dia " + (totalDia > 0.004 ? "+" : "") + Dinheiro(totalDia) + dist);
-   ObjectSetString(0, r, OBJPROP_TOOLTIP, "Resultado do dia (realizado + aberto) e distância do preço atual até a cobertura");
+   ObjectSetInteger(0, r, OBJPROP_COLOR, totalRef < -0.004 ? CNegativo : CPositivo);
+   ObjectSetString(0, r, OBJPROP_TEXT, rotulo + " " + (totalRef > 0.004 ? "+" : "") + Dinheiro(totalRef) + dist);
+   ObjectSetString(0, r, OBJPROP_TOOLTIP, "Resultado " + explica + " (realizado + aberto) e distância do preço atual até a cobertura");
   }
 
 void RemoveLinhaPC()
@@ -1237,7 +1266,17 @@ void AtualizaInfo()
 
    datetime dia = InicioDoDia();
    if(dia != g_dia) { g_dia = dia; g_recalcular = true; }
-   if(g_recalcular) { g_realizado = RealizadoDia(); g_recalcular = false; }
+   if(g_recalcular)
+     {
+      g_realizado = RealizadoDia();
+      if(InpCobModo == COB_ACUMULADA)
+        {
+         double c1, c2, c3;
+         g_realAcum  = Realizado(InicioCobertura(), c1, c2, c3);
+         g_custoAcum = c1 + c2 + c3;
+        }
+      g_recalcular = false;
+     }
 
    //--- preço acompanha o mercado até o usuário mexer no campo
    if(!g_precoManual)
@@ -1283,13 +1322,24 @@ void AtualizaInfo()
    Dica("vrcus", dc); Dica("lrcus", dc);
 
    //--- Ponto de Cobertura: R + sum(d*v*(P - e))*k = 0  =>  P = (E - R/k) / S
+   //--- do dia: realizado desde a meia-noite; acumulada: desde a data escolhida (ou o último "recomeçar")
+   bool   acum   = InpCobModo == COB_ACUMULADA;
+   double realC  = acum ? g_realAcum : g_realizado;
+   double custC  = acum ? g_custoAcum + W : custos;
+   string desde  = TimeToString(InicioCobertura(), TIME_DATE | TIME_MINUTES);
+   if(acum && InicioCobertura() == 0) desde = "o início do histórico";
+   string explica = acum ? "acumulado desde " + desde : "do dia";
+   Dica("vrpc", "Cobertura " + (acum ? "acumulada desde " + desde + ": realizado " + Dinheiro(realC) +
+        (InpIncluirTaxas ? ", custos " + Dinheiro(custC) : "") : "do dia") + ". ↺ recomeça a contagem agora.");
+   Dica("lrpc", acum ? "Cobertura acumulada desde " + desde : "Cobertura do dia");
    if(temPosicao && k > 0)
      {
-      //--- com a opção ligada, a Cobertura também paga os custos do dia
-      double R  = g_realizado + (InpIncluirTaxas ? custos : 0);
+      //--- com a opção ligada, a Cobertura também paga os custos do período
+      double R  = realC + (InpIncluirTaxas ? custC : 0);
       double pc = (E - R / k) / S;
       SetTxt("vrpc", FormataBR(pc, _Digits), g_cfgCor[CFG_PC]);
-      if(InpMostrarPC) LinhaPC(pc, S, InpIncluirTaxas ? liquido : total); else RemoveLinhaPC();
+      double ref = realC + U + (InpIncluirTaxas ? custC : 0);
+      if(InpMostrarPC) LinhaPC(pc, S, ref, acum ? "Acum." : "Dia", explica); else RemoveLinhaPC();
      }
    else
      {
@@ -1779,6 +1829,15 @@ void TrataBotao(string b)
 
    //--- resultado em $ ou %
    if(b == "modo_d")  { g_modoPct = false; AtualizaModo(); return; }
+
+   //--- Cobertura acumulada: recomeça a contagem agora
+   if(b == "cobini")
+     {
+      GlobalVariableSet(GvCobIni(), (double)TimeCurrent());
+      g_recalcular = true;
+      Status("Cobertura acumulada recomeça agora (" + TimeToString(TimeCurrent(), TIME_DATE | TIME_MINUTES) + ")", true);
+      return;
+     }
    if(b == "modo_p")  { g_modoPct = true;  AtualizaModo(); return; }
 
    //--- ordens
