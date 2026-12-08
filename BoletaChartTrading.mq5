@@ -8,7 +8,7 @@
 //|  - Resultado, margem e Ponto de Cobertura do dia                 |
 //+------------------------------------------------------------------+
 #property copyright   "Uso pessoal"
-#property version     "2.42"
+#property version     "2.43"
 #property description "Boleta com chart trading: Shift+clique compra, Ctrl+clique vende."
 #property description "Estratégias de stop/alvo, resultado, margem e Ponto de Cobertura do dia."
 
@@ -558,7 +558,7 @@ void CriaPainel()
    ObjectSetInteger(0, PFX + "lrpc", OBJPROP_COLOR, g_cfgCor[CFG_PC]);
    if(InpCobModo == COB_ACUMULADA)
      {
-      Btn("cobini", cx + 66, ypc - 1, 18, 16, "↺", CCampo, CTexto, 8);
+      Btn("cobini", cx + 66, ypc - 1, 18, 16, "q", CCampo, CTexto, 8, "Webdings");   // Webdings q = setas em círculo
       Dica("cobini", "Recomeçar a Cobertura acumulada a partir de agora");
      }
    yy += 2;
@@ -1330,7 +1330,7 @@ void AtualizaInfo()
    if(acum && InicioCobertura() == 0) desde = "o início do histórico";
    string explica = acum ? "acumulado desde " + desde : "do dia";
    Dica("vrpc", "Cobertura " + (acum ? "acumulada desde " + desde + ": realizado " + Dinheiro(realC) +
-        (InpIncluirTaxas ? ", custos " + Dinheiro(custC) : "") : "do dia") + ". ↺ recomeça a contagem agora.");
+        (InpIncluirTaxas ? ", custos " + Dinheiro(custC) : "") : "do dia") + ". O botão ao lado recomeça a contagem agora.");
    Dica("lrpc", acum ? "Cobertura acumulada desde " + desde : "Cobertura do dia");
    if(temPosicao && k > 0)
      {
